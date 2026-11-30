@@ -1,5 +1,6 @@
 import { str, strArr, objArr } from './ai';
 import { tidy, tidyHashtags, validSources } from './clean';
+import { ownBreakouts } from './viral';
 import type {
   Channel, Video, Profile, Source, PlatformId,
   YouTubeIdea, InstagramIdea, TikTokIdea, LinkedInIdea, FacebookIdea,
@@ -29,8 +30,16 @@ export function contextBlock(channel: Channel, videos: Video[], profile: Profile
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const uploads = videos.slice(0, 12).map(v => `- "${v.title}" (${v.views.toLocaleString('en-GB')} views)`).join('\n');
   const src = sources.length
-    ? sources.map(s => `${s.id}: ${s.title} (${s.kind === 'reddit' ? `r/${s.subreddit || 'reddit'}` : s.kind === 'youtube' ? `YouTube video by ${s.outlet}, ${(s.views || 0).toLocaleString('en-GB')} views` : s.outlet}, ${fmtDate(s.date)})`).join('\n')
+    ? sources.filter(s => s.kind !== 'youtube').map(s => `${s.id}: ${s.title} (${s.kind === 'reddit' ? `r/${s.subreddit || 'reddit'}` : s.outlet}, ${fmtDate(s.date)})`).join('\n') || 'Nothing relevant this week.'
     : 'Nothing relevant this week.';
+  const breakouts = sources.filter(s => s.kind === 'youtube');
+  const brk = breakouts.length
+    ? breakouts.map(s => `${s.id}: "${s.title}" by ${s.outlet}, ${(s.views || 0).toLocaleString('en-GB')} views from ${(s.subs || 0).toLocaleString('en-GB')} subscribers (${(s.multiple || 0).toFixed(1)}x), ${fmtDate(s.date)}`).join('\n')
+    : 'None found in the last 30 days.';
+  const own = ownBreakouts(videos);
+  const ownList = own.length
+    ? own.slice(0, 4).map((o, i) => `O${i + 1}: "${o.video.title}" (${o.multiple.toFixed(1)}x this channel's usual views)`).join('\n')
+    : 'None stand out.';
   const best = [...videos].sort((a, b) => b.views - a.views).slice(0, 3).map(v => `"${v.title}"`).join(', ');
 
   return `Today is ${today}.
@@ -48,13 +57,20 @@ ${uploads}
 
 THEIR BEST PERFORMERS: ${best}
 
-WHAT'S HAPPENING THIS WEEK (N = news, R = Reddit, Y = YouTube videos in this niche getting views right now; cite by id):
+THIS CHANNEL'S OWN BREAKOUTS (well above its usual views):
+${ownList}
+
+BREAKOUT VIDEOS IN THIS NICHE, LAST 30 DAYS (views far above the uploader's subscriber count, the strongest signal of what this audience will click right now):
+${brk}
+
+THIS WEEK'S NEWS AND DISCUSSION (N = news, R = Reddit):
 ${src}
 
 Rules for every idea:
 - Every idea must sit squarely inside what this channel covers and what its audience comes for. A creator who makes these videos would say "yes, that's one of mine".
 - Use a source only when it genuinely fits the channel. Never build an idea around a source just because it's on the list. An idea with no source is fine; put [] in "sources".
 - Aim for a mix: some ideas riding this week's sources, some new angles on the topics behind their best performers.
+- Where breakout videos exist, work out WHY they broke out (the promise, the curiosity gap, the format, the stakes) and reuse that underlying pattern for this creator's own topic. Never copy a breakout's topic or title.
 - A new angle must answer a clearly different question from the existing upload. "Hiccup remedies" after "How to get rid of hiccups" is a repeat; "Why hiccups won't stop for days and when to see a doctor" is a new angle.
 - Never write source ids inside the text.
 - "why" is one plain, honest sentence a creator would say out loud about why this is worth making now. If there is no news hook, say what makes it likely to land instead.
@@ -133,7 +149,10 @@ const BRIEFS: Record<PlatformId, string> = {
 - "title": indistinguishable from the channel's own titles: same pattern, length, capitalisation and language mix.
 - "thumbnailText": the 2 to 4 words printed on the thumbnail. Different from the title.
 - "concept": 3 to 4 sentences. What the first 15 seconds say, what's shown, and the moment people will remember.
-Return {"items":[{"title":"","thumbnailText":"","concept":"","why":"","sources":[]}]}`,
+- At least 3 of the 5 ideas must borrow the pattern of one or more breakout videos (put their Y ids in "sources") if any are listed.
+- "pattern": one plain sentence naming the pattern borrowed, e.g. "A doctor reacting to a viral health myth, with a clear verdict in the title". Empty if none.
+- "ownHit": the O id of this channel's own breakout that the idea builds on, or "" if none.
+Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","why":"","sources":[]}]}`,
 
   instagram: `Write 5 Instagram Reels.
 - "hook": the first line spoken or shown, under 12 words.
@@ -191,6 +210,8 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
         title: tidy(str(o.title, 140)),
         thumbnailText: tidy(str(o.thumbnailText, 40)),
         concept: tidy(str(o.concept, 900)),
+        pattern: tidy(str(o.pattern, 240)),
+        ownHit: /^O[1-4]$/i.test(str(o.ownHit, 4)) ? str(o.ownHit, 4).toUpperCase() : '',
         ...cite(o, known),
       })).filter(i => i.title && i.concept));
 

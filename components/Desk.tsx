@@ -37,7 +37,13 @@ function fmtDate(iso?: string) {
 
 function sourceLine(s: Source) {
   if (s.kind === 'youtube') {
-    return [s.outlet, s.views ? `${new Intl.NumberFormat('en-GB', { notation: 'compact' }).format(s.views)} views` : '', fmtDate(s.date)].filter(Boolean).join(', ');
+    const c = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact' }).format(n);
+    return [
+      s.outlet,
+      s.views ? `${c(s.views)} views` : '',
+      s.subs ? `${c(s.subs)} subs` : '',
+      fmtDate(s.date),
+    ].filter(Boolean).join(', ');
   }
   if (s.kind === 'reddit') {
     const bits = [s.subreddit ? `r/${s.subreddit}` : 'Reddit'];
@@ -70,6 +76,24 @@ function Why({ why, ids, sources }: { why: string; ids: string[]; sources: Sourc
         </div>
       )}
     </>
+  );
+}
+
+// ── Viral potential ───────────────────────────────────────────────────────────
+
+function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; pattern: string }) {
+  return (
+    <div className="viral" data-level={v.label.toLowerCase()}>
+      <div className="viral-top">
+        <span className="viral-label">{v.label} viral potential</span>
+        <span className="viral-score">{v.score}/100</span>
+      </div>
+      <div className="viral-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.score} aria-label="Viral potential">
+        <span style={{ width: `${v.score}%` }} />
+      </div>
+      <p className="viral-evidence">{v.evidence}</p>
+      {pattern && <p className="viral-pattern"><span className="label">Pattern borrowed</span>{pattern}</p>}
+    </div>
   );
 }
 
@@ -113,6 +137,7 @@ function YouTubeRow({ idea, who, index, sources, channelFormat }: { idea: YouTub
         </div>
       </div>
       <div className="notes">
+        {idea.viral && <ViralMeter v={idea.viral} pattern={idea.pattern} />}
         <div><span className="label">What happens</span><p>{idea.concept}</p></div>
         <Why why={idea.why} ids={idea.sources} sources={sources} />
         <div className="actions">
@@ -248,12 +273,18 @@ export function Desk({
       </div>
 
       <aside className="side">
-        <h2>Getting views in your niche</h2>
+        <h2>Breakouts in your niche</h2>
+        <p className="side-note">Videos from the last 30 days that got far more views than their channel has subscribers.</p>
         {!sourcesReady ? <p className="empty">Searching</p> : trending.length ? (
           <ol>{trending.map(s => (
-            <li key={s.id}><a className="src" href={s.url} target="_blank" rel="noopener noreferrer">{s.title}<span>{sourceLine(s)}</span></a></li>
+            <li key={s.id}>
+              <a className="src" href={s.url} target="_blank" rel="noopener noreferrer">
+                {s.multiple ? <b className="multiple">{s.multiple >= 10 ? Math.round(s.multiple) : s.multiple}× subs</b> : null}
+                {s.title}<span>{sourceLine(s)}</span>
+              </a>
+            </li>
           ))}</ol>
-        ) : <p className="empty" style={{ marginBottom: 24 }}>No breakout videos on these topics this week.</p>}
+        ) : <p className="empty" style={{ marginBottom: 24 }}>No breakout videos on these topics in the last 30 days.</p>}
 
         <h2>In the news this week</h2>
         {!sourcesReady ? <p className="empty">Searching</p> : news.length ? (

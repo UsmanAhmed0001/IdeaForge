@@ -575,6 +575,37 @@ button { font: inherit; color: inherit; }
 .side .empty { font-size: 14px; color: var(--graphite); }
 .side h2 + ol { margin-bottom: 24px; }
 
+/* Viral potential meter */
+.viral {
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--tray);
+}
+.viral-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.viral-label { font-weight: 800; font-size: 15px; }
+.viral-score { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.viral-bar { height: 10px; margin: 8px 0 8px; background: var(--rule); border-radius: 999px; overflow: hidden; }
+.viral-bar span { display: block; height: 100%; border-radius: 999px; transition: width 0.6s ease-out; }
+.viral[data-level='high'] .viral-bar span { background: #18a957; }
+.viral[data-level='medium'] .viral-bar span { background: #f2a300; }
+.viral[data-level='low'] .viral-bar span { background: #9aa0a8; }
+.viral[data-level='high'] .viral-label { color: #0f8a45; }
+@media (prefers-color-scheme: dark) { .viral[data-level='high'] .viral-label { color: #3ddc84; } }
+.viral-evidence { font-size: 14px; }
+.viral-pattern { font-size: 14px; margin-top: 8px; }
+.side-note { font-size: 13px; color: rgba(0, 0, 0, 0.62); margin: -6px 0 10px; }
+.multiple {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #000;
+  color: var(--marker);
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .foot {
   padding-top: 24px;
   padding-bottom: 32px;

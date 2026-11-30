@@ -5,7 +5,8 @@ import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
 import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep } from '@/lib/prompts';
-import { PLATFORM_IDS, type Source, type StreamEvent } from '@/lib/types';
+import { PLATFORM_IDS, type Source, type StreamEvent, type YouTubeIdea } from '@/lib/types';
+import { ownBreakouts, scoreIdea } from '@/lib/viral';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
           ...niche.map((v, i) => ({
             id: `Y${i + 1}`, kind: 'youtube' as const, title: v.title, outlet: v.channel,
             url: `https://www.youtube.com/watch?v=${v.id}`, date: v.publishedAt, views: v.views,
+            subs: v.subs, multiple: Math.round(v.multiple * 10) / 10,
           })),
         ];
 
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest) {
         }
         send({ type: 'sources', sources });
         const count = (k: Source['kind']) => sources.filter(s => s.kind === k).length;
-        send({ type: 'log', text: `Kept ${count('news')} headlines, ${count('youtube')} trending videos and ${count('reddit')} Reddit threads` });
+        send({ type: 'log', text: `Kept ${count('youtube')} breakout videos, ${count('news')} headlines and ${count('reddit')} Reddit threads` });
 
         // 4. All five platforms in parallel, each sent the moment it's ready
         const context = contextBlock(channel, videos, profile, sources);
@@ -97,7 +99,13 @@ export async function POST(req: NextRequest) {
 
         await Promise.all(PLATFORM_IDS.map(async platform => {
           try {
-            const items = await askJSON(SYSTEM, platformPrompt(platform, context), validatorFor(platform, known));
+            let items = await askJSON(SYSTEM, platformPrompt(platform, context), validatorFor(platform, known));
+            if (platform === 'youtube') {
+              const ownCount = ownBreakouts(videos).slice(0, 4).length;
+              items = (items as YouTubeIdea[])
+                .map(idea => ({ ...idea, viral: scoreIdea(idea.sources, sources, !!idea.ownHit && Number(idea.ownHit.slice(1)) <= ownCount) }))
+                .sort((a, b) => b.viral!.score - a.viral!.score);
+            }
             send({ type: 'platform', platform, items });
             send({ type: 'log', text: `${NAMES[platform]} drafts ready` });
           } catch (err) {

@@ -36,6 +36,10 @@ export interface Source {
   id: string;
   kind: 'news' | 'reddit' | 'youtube';
   views?: number;
+  /** YouTube only: subscriber count of the uploading channel */
+  subs?: number;
+  /** YouTube only: views ÷ subscribers. 10 means 10× more views than the channel has subscribers. */
+  multiple?: number;
   title: string;
   outlet: string;
   subreddit?: string;
@@ -50,10 +54,21 @@ interface Cited {
   sources: string[];
 }
 
+export interface ViralScore {
+  score: number;
+  label: 'High' | 'Medium' | 'Low';
+  evidence: string;
+}
+
 export interface YouTubeIdea extends Cited {
   title: string;
   thumbnailText: string;
   concept: string;
+  /** The breakout pattern this idea borrows, in one sentence */
+  pattern: string;
+  /** Id (O1..) of the creator's own best performer this builds on, if any */
+  ownHit: string;
+  viral?: ViralScore;
 }
 
 export interface InstagramIdea extends Cited {

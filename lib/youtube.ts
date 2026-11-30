@@ -97,19 +97,27 @@ export async function fetchChannel(channelId: string): Promise<{ channel: Channe
   };
 }
 
-export interface NicheVideo { id: string; title: string; channel: string; channelId: string; publishedAt: string; views: number; thumbnail: string }
+export interface NicheVideo {
+  id: string; title: string; channel: string; channelId: string; publishedAt: string;
+  views: number; subs: number; multiple: number; thumbnail: string;
+}
 
-/** The most-watched uploads from the last 7 days for each term. Each search costs 100 quota units. */
-export async function fetchNicheVideos(terms: string[], excludeChannelId: string, limit = 6): Promise<NicheVideo[]> {
-  const after = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const found = new Map<string, Omit<NicheVideo, 'views'>>();
+/**
+ * Breakout videos in the niche over the last 30 days: the ones that got far more
+ * views than their channel's subscriber count would predict. Ranked by that
+ * multiple, so a 40k-subscriber channel with 1M views beats a 20M-subscriber
+ * channel with 2M views. Costs 100 quota units per search term, plus 2.
+ */
+export async function fetchNicheVideos(terms: string[], excludeChannelId: string, limit = 8): Promise<NicheVideo[]> {
+  const after = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  type Hit = { id: { videoId: string }; snippet: { title: string; channelTitle: string; channelId: string; publishedAt: string; thumbnails: YtThumbs } };
+  const found = new Map<string, Omit<NicheVideo, 'views' | 'subs' | 'multiple'>>();
 
   await Promise.all(terms.slice(0, 2).map(async q => {
     const d = await yt('search', {
-      part: 'snippet', type: 'video', order: 'viewCount', maxResults: '8',
+      part: 'snippet', type: 'video', order: 'viewCount', maxResults: '20',
       publishedAfter: after, q, safeSearch: 'moderate',
     }).catch(() => ({ items: [] }));
-    type Hit = { id: { videoId: string }; snippet: { title: string; channelTitle: string; channelId: string; publishedAt: string; thumbnails: YtThumbs } };
     for (const h of (d.items || []) as Hit[]) {
       if (!h.id?.videoId || h.snippet.channelId === excludeChannelId) continue;
       found.set(h.id.videoId, {
@@ -122,14 +130,27 @@ export async function fetchNicheVideos(terms: string[], excludeChannelId: string
       });
     }
   }));
-
   if (!found.size) return [];
-  const st = await yt('videos', { part: 'statistics', id: [...found.keys()].slice(0, 50).join(',') }).catch(() => ({ items: [] }));
-  const views = new Map<string, number>((st.items || []).map((v: { id: string; statistics?: { viewCount?: string } }) => [v.id, Number(v.statistics?.viewCount || 0)]));
 
-  return [...found.values()]
-    .map(v => ({ ...v, views: views.get(v.id) || 0 }))
-    .filter(v => v.views >= 5_000)
-    .sort((a, b) => b.views - a.views)
+  const ids = [...found.keys()].slice(0, 50);
+  const channelIds = [...new Set(ids.map(id => found.get(id)!.channelId))].slice(0, 50);
+  const [st, ch] = await Promise.all([
+    yt('videos', { part: 'statistics', id: ids.join(',') }).catch(() => ({ items: [] })),
+    yt('channels', { part: 'statistics', id: channelIds.join(',') }).catch(() => ({ items: [] })),
+  ]);
+  const views = new Map<string, number>((st.items || []).map((v: { id: string; statistics?: { viewCount?: string } }) => [v.id, Number(v.statistics?.viewCount || 0)]));
+  const subs = new Map<string, number>((ch.items || []).map((c: { id: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean } }) =>
+    [c.id, c.statistics?.hiddenSubscriberCount ? 0 : Number(c.statistics?.subscriberCount || 0)]));
+
+  return ids
+    .map(id => {
+      const v = found.get(id)!;
+      const n = views.get(id) || 0;
+      const s = subs.get(v.channelId) || 0;
+      // Floor at 1,000 subscribers so brand-new tiny channels don't produce absurd multiples
+      return { ...v, views: n, subs: s, multiple: s ? n / Math.max(s, 1_000) : 0 };
+    })
+    .filter(v => v.views >= 10_000 && v.multiple >= 1.5)
+    .sort((a, b) => b.multiple - a.multiple)
     .slice(0, limit);
 }
