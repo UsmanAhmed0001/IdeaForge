@@ -25,6 +25,7 @@ Honesty about the creator (this matters more than style):
 - You don't know this creator's life. Never write a personal experience, result, purchase, habit, feeling or number as if it happened to them ("I sold my camera", "it saved me ten hours a week", "I lost 5kg"). When a draft needs one, write a placeholder in square brackets for them to fill in, e.g. "[how many hours it actually saved you]" or "[your own example]".
 - Never name a real person as a guest, collaborator, interviewee or someone the creator knows, unless that person already appears in the creator's own upload titles. Talking about a public figure's public work is fine.
 - Never turn someone else's article or story into the creator's own story.
+- No title may claim more than the sources show. Never write "scientists are convinced", "proven", "everyone agrees", "finally solved", "debunked" or similar unless a cited source says exactly that. Ask the question instead ("Are Scientists Closer to Finding Alien Life?").
 - Titles follow the same rule. Don't title a video around something that happened to the creator ("Why I Switched Back to X", "I Quit My Job") or refer to a past video, comment or event of theirs unless it appears in their upload titles. "How I would..." or "I tried X for 30 days" is fine only as a plan for a video they could actually make.`;
 
 // ── Shared context block ──────────────────────────────────────────────────────
@@ -337,21 +338,23 @@ Return {"trends": {"1": {"fits": true, "headline": "1.0"}, "2": {"fits": false, 
 }
 
 /** Accepts the shapes models actually return: {"trends": {"1": {...}}}, {"1": {...}}, or a list in order. */
-export function validateTrends(raw: unknown): Record<number, { fits: boolean; headline: string }> | null {
+export function validateTrends(raw: unknown): Record<number, { fits: boolean; headline: string; rejected?: boolean }> | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const t = r.trends ?? r.subjects ?? r.results ?? raw;
   const entries: [number, unknown][] = Array.isArray(t)
     ? t.map((v, i) => [Number((v as { id?: unknown; n?: unknown })?.id ?? (v as { n?: unknown })?.n ?? i + 1), v])
     : Object.entries(t as Record<string, unknown>).map(([k, v]) => [Number(String(k).replace(/\D/g, '')), v]);
-  const out: Record<number, { fits: boolean; headline: string }> = {};
+  const out: Record<number, { fits: boolean; headline: string; rejected?: boolean }> = {};
   for (const [n, v] of entries) {
     if (!Number.isFinite(n) || n < 1 || !v || typeof v !== 'object') continue;
     const o = v as { fits?: unknown; headline?: unknown };
     const fits = o.fits === false || o.fits === 'false' || o.fits === 'no' ? false : true;
     const h = o.headline === null || o.headline === undefined ? '' : String(o.headline);
     // "3" or 3 means headline 3 of this subject; "2.3" is already in full form
-    out[n] = { fits, headline: h === '' || h === '-1' ? '' : h.includes('.') ? h : `${n}.${h}` };
+    // An explicit "" or -1 means every headline was rejected; a missing field means the model didn't say
+    const rejected = o.headline === '' || o.headline === -1 || o.headline === '-1' || o.headline === 'none';
+    out[n] = { fits, headline: h === '' || h === '-1' || h === 'none' ? '' : h.includes('.') ? h : `${n}.${h}`, rejected };
   }
   return Object.keys(out).length ? out : null;
 }

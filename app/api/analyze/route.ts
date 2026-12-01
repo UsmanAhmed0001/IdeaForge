@@ -156,16 +156,17 @@ export async function POST(req: NextRequest) {
         const fit = measured.length
           ? await askJSON(SYSTEM, trendPrompt(channel, profile, videos, measured.slice(0, 10)), validateTrends, 0.1).catch(() => null)
           : null;
-        const trends = (fit
-          ? measured.slice(0, 10).flatMap((t, i) => {
-              const v = fit[i + 1];
-              if (v && !v.fits) return [];
-              const k = Number(v?.headline.split('.')[1]);
-              const head = v && v.headline.startsWith(`${i + 1}.`) && Number.isFinite(k) ? t.candidates?.[k] : undefined;
-              return [{ ...t, link: head, candidates: undefined }];
-            })
-          : measured.map(t => ({ ...t, link: undefined, candidates: undefined })));
-        if (!fit && measured.length) console.error('[analyze] trend check failed, showing unchecked subjects without headlines');
+        // Every candidate headline already names the subject in full (strict matching in lib/buzz), so the
+        // first one is shown by default. The check can drop a subject, pick a better headline, or reject them all.
+        const trends = measured.slice(0, 10).flatMap((t, i) => {
+          const v = fit?.[i + 1];
+          if (v && !v.fits) return [];
+          const k = Number(v?.headline.split('.')[1]);
+          const picked = v?.headline.startsWith(`${i + 1}.`) && Number.isFinite(k) ? t.candidates?.[k] : undefined;
+          const rejectedAll = v !== undefined && v.headline === '' && v.rejected;
+          return [{ ...t, link: rejectedAll ? undefined : picked || t.candidates?.[0], candidates: undefined }];
+        });
+        send({ type: 'log', text: fit ? `Checked ${measured.length} subjects, kept ${trends.length} that fit ${channel.name}` : 'Subject check unavailable, showing measured subjects' });
         send({ type: 'trends', trends });
         if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         send({ type: 'sources', sources });

@@ -6,7 +6,7 @@ import type { StreamEvent } from './types';
 import { readJSON, saveJSON } from './store';
 
 // Bump this whenever prompts, scoring or the brief's shape change, so old briefs aren't served
-const BRIEF_VERSION = 'v20';
+const BRIEF_VERSION = 'v21';
 const today = () => new Date().toISOString().slice(0, 10);
 const briefPath = (channelId: string) => `briefs/${BRIEF_VERSION}/${channelId}/${today()}.json`;
 
@@ -73,7 +73,7 @@ const counters = new Map<string, { n: number; reset: number }>();
 
 const LIMITS = {
   lookup: [[60, 20], [3600, 120]], // any request, cached or not: 20 a minute, 120 an hour
-  brief: [[60, 3], [3600, 15]],    // NEW channels (these spend YouTube quota): 3 a minute, 15 an hour
+  brief: [[60, 3], [3600, 10]],    // NEW channels (these spend YouTube quota): 3 a minute, 10 an hour
   image: [[60, 3], [3600, 12]],    // new thumbnails (paid): 3 a minute, 12 an hour
 } as const;
 
