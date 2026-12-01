@@ -100,7 +100,7 @@ Return:
 {
   "topics": [4 to 6 specific subjects it covers, e.g. "dengue fever symptoms" not "health"],
   "searchTerms": [3 search phrases (2 to 4 words) built from the specific topics above, the kind of phrase a news headline or a YouTube video about that exact subject would contain, e.g. "dengue outbreak" or "heartburn medication recall", never generic phrases like "health tips" or "home remedies"],
-  "candidates": [14 concrete subjects this audience could be talking about right now, each 1 to 4 plain English words exactly as someone types into Google or Wikipedia. Use real named things: conditions, foods, products, people, places, films, games, events, brands (e.g. "dengue fever", "black seed oil", "Hunger Games", "Lamborghini", "Magnus Carlsen"). Never activity categories or formats such as "survival tests", "celebrity guests", "challenges", "tips", "vlogs". Cover the whole niche, including subjects the channel hasn't made yet. No channel names],
+  "candidates": [14 concrete subjects this audience could be talking about right now, each 1 to 4 plain English words exactly as someone types into Google or Wikipedia. Use real named things: conditions, foods, products, people, places, films, games, events, brands (e.g. "dengue fever", "black seed oil", "Hunger Games", "Lamborghini", "Magnus Carlsen"). Never activity categories or formats such as "survival tests", "celebrity guests", "challenges", "tips", "vlogs", never single everyday words like "house", "trees" or "water", and never whole countries or continents. Cover the whole niche, including subjects the channel hasn't made yet. No channel names],
   "titleFormula": "the pattern their titles follow, with one real example from the list",
   "voice": "how they talk: tone, pacing, how they open videos, any language mix",
   "audience": "who watches, described by the problem they're trying to solve, not by country or language",
@@ -128,24 +128,31 @@ export function validateProfile(raw: unknown): Profile | null {
 
 // ── Source filter: keep only what this channel's audience would care about ────
 
-export function relevancePrompt(channel: Channel, profile: Profile, sources: Source[]): string {
+export function relevancePrompt(channel: Channel, profile: Profile, sources: Source[], sweep: string[] = []): string {
   return `Channel: ${channel.name}
 Covers: ${profile.topics.join('; ')}
 Audience: ${profile.audience}
 
 Here are this week's news stories, Reddit threads and trending YouTube videos:
-${sources.map(s => `${s.id}: ${s.title}`).join('\n')}
+${sources.map(s => `${s.id}: ${s.title}`).join('\n') || '(none)'}
 
-Keep only the items this channel's viewers would genuinely care about AND that this creator could credibly make a video about, given what the channel covers. Be strict: drop anything off-topic, only loosely related, or that merely shares a keyword. Also drop anything whose title is in a language this channel's audience wouldn't read.
-Return {"keep": ["ids"]}`;
+And a wider sweep of this week's headlines and Reddit threads across the niche:
+${sweep.map(t => `- ${t}`).join('\n') || '(none)'}
+
+1. "keep": the ids above (not the sweep) this channel's viewers would genuinely care about AND that this creator could credibly make a video about. Be strict: drop anything off-topic, only loosely related, or that merely shares a keyword. Also drop anything whose title is in a language this channel's audience wouldn't read.
+2. "subjects": up to 12 specific subjects that people are actually discussing in ALL of these items and that fit this channel. Each 1 to 4 words exactly as typed into Google, a real named thing: a condition, food, product, person, film, game, event, place or brand (e.g. "prostate cancer", "Hunger Games", "Ozempic"). Never generic everyday words (house, trees, water, money), whole countries or continents, or formats like challenges or tips. Most-discussed first.
+Return {"keep": ["ids"], "subjects": ["..."]}`;
 }
 
 export function validateKeep(known: Set<string>) {
-  return (raw: unknown): string[] | null => {
+  return (raw: unknown): { keep: string[]; subjects: string[] } | null => {
     if (!raw || typeof raw !== 'object') return null;
-    const keep = (raw as Record<string, unknown>).keep;
-    if (!Array.isArray(keep)) return null;
-    return keep.map(k => String(k).toUpperCase().trim()).filter(k => known.has(k));
+    const r = raw as Record<string, unknown>;
+    if (!Array.isArray(r.keep) && !Array.isArray(r.subjects)) return null;
+    return {
+      keep: (Array.isArray(r.keep) ? r.keep : []).map(k => String(k).toUpperCase().trim()).filter(k => known.has(k)),
+      subjects: strArr(r.subjects, 12, 50).map(s => s.replace(/["#]/g, '')),
+    };
   };
 }
 

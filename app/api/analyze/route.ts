@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos } from '@/lib/youtube';
 import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
+import { googleNews } from '@/lib/rss';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
@@ -65,21 +66,25 @@ export async function POST(req: NextRequest) {
 
         // 3. Sources
         const recent = videos.filter(v => Date.now() - new Date(v.publishedAt).getTime() < 30 * 86_400_000).map(v => v.title.toLowerCase());
+        // One plain everyday word ("house", "trees", "well") matches thousands of unrelated stories
+        const specific = (t: string) => /\s/.test(t.trim()) || /[A-Z]/.test(t) || t.trim().length >= 7;
         const coveredRecently = (topic: string) => {
           const core = coreWords(topic);
           return core.length > 0 && recent.some(t => core.every(w => t.includes(w)));
         };
-        send({ type: 'log', text: 'Measuring what people in this niche are talking about this week' });
-        const [news, threads, niche, trends] = await Promise.all([
+        send({ type: 'log', text: 'Reading this week\'s headlines and threads across the niche' });
+        // A wide sweep of this week's headlines and Reddit threads across everything the niche covers.
+        // The subjects people are actually discussing are pulled out of these, not guessed.
+        const sweepTerms = [...new Set([...profile.topics, ...(profile.candidates || []).slice(0, 6)])].slice(0, 10);
+        const [news, threads, niche, sweep] = await Promise.all([
           fetchNews(profile.searchTerms).catch(() => []),
           fetchReddit(profile.searchTerms).catch(() => []),
           fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) }).catch(() => []),
-          // Every candidate subject is measured across news, Reddit, Wikipedia and Hacker News, then ranked
-          // Subjects the channel covered in the last 30 days are skipped: their buzz is partly the channel's own video
-          rankTopics([...(profile.candidates || []), ...profile.topics].filter(t => !coveredRecently(t))).catch(() => []),
+          Promise.all(sweepTerms.flatMap(t => [
+            googleNews(`${t} when:7d`, 8).catch(() => []),
+            googleNews(`${t} site:reddit.com when:7d`, 6).catch(() => []),
+          ])).then(lists => [...new Map(lists.flat().map(i => [i.title, i])).values()].slice(0, 90)),
         ]);
-        send({ type: 'trends', trends });
-        if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         const found: Source[] = [
           ...news.map((n, i) => ({ id: `N${i + 1}`, kind: 'news' as const, title: n.title, outlet: n.outlet, url: n.url, date: n.date })),
           ...threads.map((t, i) => ({
@@ -96,11 +101,18 @@ export async function POST(req: NextRequest) {
         // Drop anything this audience wouldn't care about before it can steer the ideas
         send({ type: 'log', text: `Found ${found.length} items from the last 7 days, checking which fit ${channel.name}` });
         let sources = found;
-        if (found.length) {
-          const keep = await askJSON(SYSTEM, relevancePrompt(channel, profile, found), validateKeep(new Set(found.map(s => s.id))), 0.2)
-            .catch(() => null);
-          if (keep) sources = found.filter(s => keep.includes(s.id));
-        }
+        const judged = await askJSON(SYSTEM, relevancePrompt(channel, profile, found, sweep.map(i => i.title)), validateKeep(new Set(found.map(s => s.id))), 0.2)
+          .catch(() => null);
+        if (judged && found.length) sources = found.filter(s => judged.keep.includes(s.id));
+
+        // Rank subjects by measured buzz: the ones found in this week's items first, the profile's guesses after.
+        // Subjects the channel covered in the last 30 days are skipped: their buzz is partly the channel's own video.
+        send({ type: 'log', text: 'Measuring what people in this niche are talking about most this week' });
+        const trends = await rankTopics(
+          [...(judged?.subjects || []), ...(profile.candidates || []), ...profile.topics].filter(t => !coveredRecently(t) && specific(t)),
+        ).catch(() => []);
+        send({ type: 'trends', trends });
+        if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         send({ type: 'sources', sources });
         const count = (k: Source['kind']) => sources.filter(s => s.kind === k).length;
         send({ type: 'log', text: `Kept ${count('youtube')} breakout videos, ${count('news')} headlines and ${count('reddit')} Reddit threads` });
