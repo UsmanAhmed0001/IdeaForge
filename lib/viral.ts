@@ -152,13 +152,16 @@ export function predict(
 
   // ── 3. Lead with the strongest piece of evidence ──
   const searches = buzz.find(b => b.kind === 'searches' && b.lift > 1.1);
-  const talk = buzz.filter(b => b.kind === 'news' || b.kind === 'reddit').map(b => b.stat.replace(/ this week$/, ''));
+  const talk = buzz.filter(b => b.kind === 'news' || b.kind === 'reddit' || b.kind === 'bluesky')
+    .map(b => b.kind === 'news' ? `${b.count >= 100 ? '100+' : b.count} news stories` : b.kind === 'reddit' ? `${b.count >= 100 ? '100+' : b.count} Reddit threads` : `${b.count >= 100 ? '100+' : b.count} Bluesky posts`);
+  const googleHit = buzz.find(b => b.kind === 'google');
   const where = rank >= 1 && rank <= 3 && ranked >= 3
     ? `The #${rank} most talked-about subject in your niche this week${talk.length ? ` (${talk.join(', ')})` : ''}.`
     : '';
   const lead = where || (
     breakouts.length && proof >= 1.4 ? 'Videos built like this are beating their channels\' size right now.'
     : e.ownHit && proof >= 1.4 ? 'A follow-up to something your audience already loved.'
+    : googleHit ? `${googleHit.stat}.`
     : searches ? `Interest is climbing: ${searches.stat.replace(' readers', ' people read about it')}.`
     : talk.length ? `People are talking about this: ${talk.join(' and ')} this week.`
     : basis.length ? 'There\'s some evidence behind this one.'

@@ -28,7 +28,7 @@ function fmtDate(iso?: string) {
 
 export function contextBlock(channel: Channel, videos: Video[], profile: Profile, sources: Source[], trends: Trend[] = []): string {
   const hot = trends.slice(0, 8).map((t, i) =>
-    `${i + 1}. "${t.topic}" heat ${t.heat}/100: ${t.news} news stories, ${t.reddit} Reddit threads, ${t.readers.toLocaleString('en-GB')} Wikipedia readers${t.rising >= 1.25 ? ` (up ${t.rising}x on usual)` : ''} in the last 7 days`).join('\n');
+    `${i + 1}. "${t.topic}" heat ${t.heat}/100: ${t.trendingIn?.length ? `trending on Google today in ${t.trendingIn.join(', ')}; ` : ''}${t.news} news stories, ${t.reddit} Reddit threads, ${t.bluesky || 0} Bluesky posts, ${t.readers.toLocaleString('en-GB')} Wikipedia readers${t.rising >= 1.25 ? ` (up ${t.rising}x on usual)` : ''} in the last 7 days`).join('\n');
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const uploads = videos.slice(0, 12).map(v => `- "${v.title}" (${v.views.toLocaleString('en-GB')} views)`).join('\n');
   const src = sources.length

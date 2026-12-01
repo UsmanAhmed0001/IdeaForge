@@ -66,7 +66,7 @@ interface Cited {
 export interface Basis {
   /** Overrides the default tag shown for this kind */
   label?: string;
-  kind: 'own' | 'breakout' | 'news' | 'reddit' | 'searches' | 'hn';
+  kind: 'own' | 'breakout' | 'news' | 'reddit' | 'searches' | 'hn' | 'bluesky' | 'google';
   title: string;
   url: string;
   thumbnail?: string;

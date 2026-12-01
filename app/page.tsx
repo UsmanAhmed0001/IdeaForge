@@ -180,7 +180,7 @@ export default function Home() {
               <h1>What should you post this week?</h1>
               <p>
                 Give us a YouTube channel. We measure what its audience is talking about most this week
-                across news, Reddit and Wikipedia, then draft five posts each for YouTube,
+                across Google searches, news, Reddit, Bluesky and Wikipedia, then draft five posts each for YouTube,
                 Instagram, TikTok, LinkedIn and Facebook.
               </p>
               <form className="ask" onSubmit={e => { e.preventDefault(); run(); }}>
