@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { YouTubeCard, ReelFrame, TikTokFrame, LinkedInPost, FacebookPost, type Who } from './Frames';
 import type {
   PlatformId, PlatformIdeas, Source,
-  YouTubeIdea, InstagramIdea, TikTokIdea, LinkedInIdea, FacebookIdea,
+  YouTubeIdea, InstagramIdea, TikTokIdea, LinkedInIdea, FacebookIdea, Trend,
 } from '@/lib/types';
 
 export const PLATFORMS: { id: PlatformId; name: string }[] = [
@@ -119,7 +119,7 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
                     ? <img src={b.thumbnail} alt="" loading="lazy" />
                     : <span className="basis-icon" aria-hidden="true">{icon[b.kind]}</span>}
                   <span className="basis-text">
-                    <span className="basis-kind">{kindLabel[b.kind]}</span>
+                    <span className="basis-kind">{b.label || kindLabel[b.kind]}</span>
                     <strong>{b.stat}</strong>
                     <span className="basis-title">{b.title}</span>
                     <span className="basis-meta">{b.meta}</span>
@@ -144,7 +144,7 @@ function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls }:
   const [thumb, setThumb] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [error, setError] = useState('');
-  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
+  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, visual: idea.visual || '', channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
 
   // Show a thumbnail that was already made for this idea (no generation, no cost)
   useEffect(() => {
@@ -259,13 +259,15 @@ function FacebookRow({ idea, who, sources }: { idea: FacebookIdea; who: Who; sou
 // ── The desk ──────────────────────────────────────────────────────────────────
 
 export function Desk({
-  who, channelId, channelFormat, presenterRefs, platforms, failed, sources, sourcesReady, active, setActive,
+  who, channelId, channelFormat, presenterRefs, trends, platforms, failed, sources, sourcesReady, active, setActive,
 }: {
   who: Who;
   channelId: string;
   channelFormat: string;
   /** A few of the channel's recent thumbnails; the person in most of them is the presenter */
   presenterRefs: string[];
+  /** This week's most talked-about subjects, hottest first; null while measuring */
+  trends: Trend[] | null;
   platforms: Partial<PlatformIdeas>;
   failed: Partial<Record<PlatformId, string>>;
   sources: Source[];
@@ -321,7 +323,7 @@ export function Desk({
               <span className="presenter-refs" aria-hidden="true">
                 {presenterRefs.map(u => <img key={u} src={u} alt="" />)}
               </span>
-              <span>
+              <span className="presenter-copy">
                 <strong>Put the presenter from my thumbnails in generated ones</strong>
                 <span>We find the person who appears across these thumbnails and put them in each new one, so your face stays your brand. Only tick this if it&apos;s your channel or you have the creator&apos;s permission.</span>
               </span>
@@ -341,6 +343,28 @@ export function Desk({
       </div>
 
       <aside className="side">
+        <h2>Most talked about this week</h2>
+        <p className="side-note">Subjects in your niche, ranked by news stories, Reddit threads and how many people are reading about them in the last 7 days.</p>
+        {trends === null ? <p className="empty" style={{ marginBottom: 24 }}>Measuring</p> : trends.length ? (
+          <ol className="heat">{trends.slice(0, 6).map((t, i) => (
+            <li key={t.topic}>
+              <a className="src" href={t.link?.url || `https://news.google.com/search?q=${encodeURIComponent(t.topic)}`} target="_blank" rel="noopener noreferrer">
+                <span className="heat-row">
+                  <b className="heat-rank">{i + 1}</b>
+                  <strong>{t.topic}</strong>
+                  <em>{t.heat}</em>
+                </span>
+                <span className="heat-bar" aria-hidden="true"><i style={{ width: `${t.heat}%` }} /></span>
+                <span>{[
+                  t.news && `${t.news >= 100 ? '100+' : t.news} stories`,
+                  t.reddit && `${t.reddit >= 50 ? '50+' : t.reddit} threads`,
+                  t.readers && `${compactViews(t.readers)} readers${t.rising >= 1.25 ? `, up ${t.rising}×` : ''}`,
+                ].filter(Boolean).join(', ')}</span>
+              </a>
+            </li>
+          ))}</ol>
+        ) : <p className="empty" style={{ marginBottom: 24 }}>Couldn&apos;t measure this week&apos;s buzz. Try again shortly.</p>}
+
         <h2>Breakouts in your niche</h2>
         <p className="side-note">Long-form videos from the last 30 days that got far more views than their channel has subscribers.</p>
         {!sourcesReady ? <p className="empty">Searching</p> : trending.length ? (

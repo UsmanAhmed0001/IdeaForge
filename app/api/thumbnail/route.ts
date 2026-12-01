@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   const thumbnailText = typeof body.thumbnailText === 'string' ? body.thumbnailText.trim().slice(0, 60) : '';
   const concept = typeof body.concept === 'string' ? body.concept.trim().slice(0, 900) : '';
   const channelFormat = typeof body.channelFormat === 'string' ? body.channelFormat.trim().slice(0, 200) : '';
+  const visual = typeof body.visual === 'string' ? body.visual.trim().slice(0, 300) : '';
   const peek = body.peek === true;
   // The channel's own thumbnail to copy the presenter from. Only sent when the user has
   // confirmed it's their channel (or they have permission), and only from YouTube's image host.
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
 
   if (!title) return Response.json({ error: 'Missing the video title.' }, { status: 400 });
 
-  const id = fingerprint(title.toLowerCase(), thumbnailText.toLowerCase(), presenterUrls.join(' '), 'p2');
+  const id = fingerprint(title.toLowerCase(), thumbnailText.toLowerCase(), presenterUrls.join(' '), 'p3');
   const pathname = `thumbs/${id}.png`;
 
   // 1. Already made? Free.
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
   try {
     const presenter = (await Promise.all(presenterUrls.map(u => loadPresenter(u).catch(() => undefined))))
       .filter((p): p is { data: string; mime: string } => !!p);
-    const img = await generateThumbnail({ title, thumbnailText, concept, channelFormat, presenter: presenter.length ? presenter : undefined });
+    const img = await generateThumbnail({ title, thumbnailText, concept, visual, channelFormat, presenter: presenter.length ? presenter : undefined });
     const url = (await saveFile(pathname, img.data, img.mime)) || `data:${img.mime};base64,${img.data.toString('base64')}`;
     if (memory.size > 300) memory.delete(memory.keys().next().value as string);
     memory.set(id, url);

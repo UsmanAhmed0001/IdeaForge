@@ -1,3 +1,5 @@
+import type { Trend } from './buzz';
+export type { Trend };
 // Shared between the API route and the client.
 
 export type PlatformId = 'youtube' | 'instagram' | 'tiktok' | 'linkedin' | 'facebook';
@@ -26,6 +28,8 @@ export interface Video {
 export interface Profile {
   topics: string[];
   searchTerms: string[];
+  /** Subjects across the niche, measured for buzz each week */
+  candidates?: string[];
   titleFormula: string;
   voice: string;
   audience: string;
@@ -60,6 +64,8 @@ interface Cited {
 
 /** One piece of real evidence behind a prediction, shown to the creator with a link. */
 export interface Basis {
+  /** Overrides the default tag shown for this kind */
+  label?: string;
   kind: 'own' | 'breakout' | 'news' | 'reddit' | 'searches' | 'hn';
   title: string;
   url: string;
@@ -91,6 +97,8 @@ export interface YouTubeIdea extends Cited {
   ownHit: string;
   /** 1 to 4 word English search phrase for the topic, used to measure buzz */
   topic: string;
+  /** The one image the thumbnail shows, described accurately */
+  visual: string;
   viral?: ViralScore;
 }
 
@@ -135,6 +143,7 @@ export type StreamEvent =
   | { type: 'channel'; channel: Channel; videos: Video[] }
   | { type: 'profile'; profile: Profile }
   | { type: 'sources'; sources: Source[] }
+  | { type: 'trends'; trends: Trend[] }
   | { type: 'platform'; platform: PlatformId; items: PlatformIdeas[PlatformId] }
   | { type: 'platform_error'; platform: PlatformId; message: string }
   | { type: 'done'; cached: boolean }

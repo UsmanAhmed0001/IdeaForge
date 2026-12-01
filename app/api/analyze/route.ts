@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos } from '@/lib/youtube';
-import { topicBuzz } from '@/lib/buzz';
+import { topicBuzz, rankTopics } from '@/lib/buzz';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
@@ -64,11 +64,16 @@ export async function POST(req: NextRequest) {
         send({ type: 'log', text: `Searching this week for: ${profile.searchTerms.join(', ')}` });
 
         // 3. Sources
-        const [news, threads, niche] = await Promise.all([
+        send({ type: 'log', text: 'Measuring what people in this niche are talking about this week' });
+        const [news, threads, niche, trends] = await Promise.all([
           fetchNews(profile.searchTerms).catch(() => []),
           fetchReddit(profile.searchTerms).catch(() => []),
           fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) }).catch(() => []),
+          // Every candidate subject is measured across news, Reddit, Wikipedia and Hacker News, then ranked
+          rankTopics([...(profile.candidates || []), ...profile.topics]).catch(() => []),
         ]);
+        send({ type: 'trends', trends });
+        if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         const found: Source[] = [
           ...news.map((n, i) => ({ id: `N${i + 1}`, kind: 'news' as const, title: n.title, outlet: n.outlet, url: n.url, date: n.date })),
           ...threads.map((t, i) => ({
@@ -95,7 +100,7 @@ export async function POST(req: NextRequest) {
         send({ type: 'log', text: `Kept ${count('youtube')} breakout videos, ${count('news')} headlines and ${count('reddit')} Reddit threads` });
 
         // 4. All five platforms in parallel, each sent the moment it's ready
-        const context = contextBlock(channel, videos, profile, sources);
+        const context = contextBlock(channel, videos, profile, sources, trends);
         const known = new Set(sources.map(s => s.id));
 
         await Promise.all(PLATFORM_IDS.map(async platform => {
@@ -114,12 +119,41 @@ export async function POST(req: NextRequest) {
               send({ type: 'log', text: 'Checking what people are reading and talking about this week' });
               const buzz = await Promise.all(ideas.map(i => topicBuzz(i.topic).catch(() => [])));
 
+              // Threads and stories found for the ideas also go in the sidebar, so it shows what people are discussing
+              const seen = new Set(sources.map(s => s.url));
+              const top = (p: string) => Math.max(0, ...sources.filter(s => s.id.startsWith(p)).map(s => Number(s.id.slice(1)) || 0));
+              let r = top('R');
+              let nn = top('N');
+              const startR = r, startN = nn;
+              const extra: Source[] = [];
+              for (const list of buzz) for (const b of list) for (const it of b.items || []) {
+                if (seen.has(it.url) || (b.kind !== 'reddit' && b.kind !== 'news')) continue;
+                seen.add(it.url);
+                const reddit = b.kind === 'reddit';
+                if (reddit ? r - startR >= 5 : nn - startN >= 4) continue;
+                const sub = reddit ? it.url.match(/reddit\.com\/r\/([^/]+)/i)?.[1] : undefined;
+                extra.push({
+                  id: reddit ? `R${++r}` : `N${++nn}`,
+                  kind: b.kind,
+                  title: it.title,
+                  outlet: reddit ? 'Reddit' : it.outlet,
+                  ...(sub ? { subreddit: sub } : {}),
+                  url: it.url,
+                  date: it.date,
+                });
+              }
+              if (extra.length) {
+                sources.push(...extra);
+                send({ type: 'sources', sources: [...sources] });
+              }
+
               items = ideas
                 .map((idea, n) => {
                   const hit = idea.ownHit ? own[Number(idea.ownHit.slice(1)) - 1] : undefined;
                   const viral = predict(
                     { sources: idea.sources, ownHit: hit ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
                     sources, usage, typical, buzz[n],
+                    trends.findIndex(t => t.topic.toLowerCase() === idea.topic.toLowerCase()) + 1, trends.length,
                   );
                   return { ...idea, ownHit: hit ? idea.ownHit : '', viral };
                 })

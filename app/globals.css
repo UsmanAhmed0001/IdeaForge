@@ -290,6 +290,10 @@ button { font: inherit; color: inherit; }
 .ticker a:hover { color: var(--marker); }
 
 @keyframes ticker { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticker { overflow-x: auto; scrollbar-width: thin; }
+  .ticker-track a[aria-hidden="true"] { display: none; }
+}
 
 /* ── Results header ──────────────────────────────────────────────────────── */
 
@@ -655,11 +659,12 @@ button { font: inherit; color: inherit; }
   border-radius: 12px;
   cursor: pointer;
 }
-.presenter input { width: 20px; height: 20px; flex-shrink: 0; accent-color: #000; }
-.presenter-refs { display: flex; flex-shrink: 0; }
+.presenter input { width: 22px; height: 22px; flex-shrink: 0; accent-color: #000; cursor: pointer; }
+.presenter:has(input:checked) { border-style: solid; background: var(--marker); }
+.presenter-refs { display: flex; flex-direction: row; flex-shrink: 0; }
 .presenter-refs img { width: 84px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; border: 2px solid var(--surface); }
 .presenter-refs img + img { margin-left: -38px; }
-.presenter > span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--graphite); }
+.presenter-copy { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--graphite); }
 .presenter strong { font-size: 15px; color: var(--ink); }
 @media (max-width: 520px) {
   .presenter-refs img { width: 60px; }
@@ -670,6 +675,15 @@ button { font: inherit; color: inherit; }
 }
 
 .side-note { font-size: 13px; color: rgba(0, 0, 0, 0.62); margin: -6px 0 10px; }
+.side .heat { margin-bottom: 26px; gap: 10px; }
+.side .heat .src { display: grid; gap: 5px; }
+.side .heat .heat-row { display: flex; align-items: baseline; gap: 8px; color: var(--ink) !important; }
+.side .heat .heat-rank { font-size: 13px; width: 20px; height: 20px; display: grid; place-items: center; background: #000; color: var(--marker); border-radius: 999px; flex-shrink: 0; }
+.side .heat .heat-row strong { flex: 1; font-size: 15px; text-transform: capitalize; }
+.side .heat .heat-row em { font-style: normal; font-weight: 800; font-size: 13px; }
+.side .heat .heat-bar { display: block; height: 6px; background: rgba(0, 0, 0, 0.12); border-radius: 3px; overflow: hidden; }
+.heat-bar i { display: block; height: 100%; background: #000; border-radius: 3px; }
+.heat li:first-child .heat-bar i { background: var(--danger, #d92d20); }
 .multiple {
   display: inline-block;
   margin-right: 6px;

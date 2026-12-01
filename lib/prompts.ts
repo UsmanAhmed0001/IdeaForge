@@ -1,7 +1,7 @@
 import { str, strArr, objArr } from './ai';
 import { tidy, tidyHashtags, validSources } from './clean';
 import { ownBreakouts } from './viral';
-import type {
+import type { Trend,
   Channel, Video, Profile, Source, PlatformId,
   YouTubeIdea, InstagramIdea, TikTokIdea, LinkedInIdea, FacebookIdea,
 } from './types';
@@ -26,7 +26,9 @@ function fmtDate(iso?: string) {
   return iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'this week';
 }
 
-export function contextBlock(channel: Channel, videos: Video[], profile: Profile, sources: Source[]): string {
+export function contextBlock(channel: Channel, videos: Video[], profile: Profile, sources: Source[], trends: Trend[] = []): string {
+  const hot = trends.slice(0, 8).map((t, i) =>
+    `${i + 1}. "${t.topic}" heat ${t.heat}/100: ${t.news} news stories, ${t.reddit} Reddit threads, ${t.readers.toLocaleString('en-GB')} Wikipedia readers${t.rising >= 1.25 ? ` (up ${t.rising}x on usual)` : ''} in the last 7 days`).join('\n');
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const uploads = videos.slice(0, 12).map(v => `- "${v.title}" (${v.views.toLocaleString('en-GB')} views)`).join('\n');
   const src = sources.length
@@ -63,13 +65,16 @@ ${ownList}
 BREAKOUT VIDEOS IN THIS NICHE, LAST 30 DAYS (views far above the uploader's subscriber count, the strongest signal of what this audience will click right now):
 ${brk}
 
+WHAT PEOPLE IN THIS NICHE ARE TALKING ABOUT MOST THIS WEEK (measured, hottest first):
+${hot || 'Not measured.'}
+
 THIS WEEK'S NEWS AND DISCUSSION (N = news, R = Reddit):
 ${src}
 
 Rules for every idea:
 - Every idea must sit squarely inside what this channel covers and what its audience comes for. A creator who makes these videos would say "yes, that's one of mine".
 - Use a source only when it genuinely fits the channel. Never build an idea around a source just because it's on the list. An idea with no source is fine; put [] in "sources".
-- Aim for a mix: some ideas riding this week's sources, some new angles on the topics behind their best performers.
+- Viral means the subject people are talking about most right now. Build at least 3 of the 5 ideas on the top 5 subjects in the measured list above, hottest first, each with an angle this channel can own. The rest can be new angles on their best performers.
 - Where breakout videos exist, work out WHY they broke out (the promise, the curiosity gap, the format, the stakes) and reuse that underlying pattern for this creator's own topic. Never copy a breakout's topic or title.
 - A new angle must answer a clearly different question from the existing upload. "Hiccup remedies" after "How to get rid of hiccups" is a repeat; "Why hiccups won't stop for days and when to see a doctor" is a new angle.
 - Never write source ids inside the text.
@@ -95,6 +100,7 @@ Return:
 {
   "topics": [4 to 6 specific subjects it covers, e.g. "dengue fever symptoms" not "health"],
   "searchTerms": [3 search phrases (2 to 4 words) built from the specific topics above, the kind of phrase a news headline or a YouTube video about that exact subject would contain, e.g. "dengue outbreak" or "heartburn medication recall", never generic phrases like "health tips" or "home remedies"],
+  "candidates": [12 subjects this audience could be talking about right now, each 1 to 4 plain English words as typed into a search box (e.g. "dengue fever", "black seed oil", "heartburn"). Cover the whole niche, including subjects the channel hasn't made yet. No formats or channel names],
   "titleFormula": "the pattern their titles follow, with one real example from the list",
   "voice": "how they talk: tone, pacing, how they open videos, any language mix",
   "audience": "who watches, described by the problem they're trying to solve, not by country or language",
@@ -111,6 +117,7 @@ export function validateProfile(raw: unknown): Profile | null {
   return {
     topics,
     searchTerms: strArr(r.searchTerms, 3, 60).length ? strArr(r.searchTerms, 3, 60) : topics.slice(0, 3),
+    candidates: strArr(r.candidates, 12, 50).map(c => c.replace(/["#]/g, '')),
     titleFormula: tidy(str(r.titleFormula, 300)),
     voice: tidy(str(r.voice, 300)),
     audience: tidy(str(r.audience, 300)),
@@ -153,8 +160,9 @@ const BRIEFS: Record<PlatformId, string> = {
 - Only set "ownHit" when the idea is a clear follow-up to that specific upload, and use each one for at most 2 ideas.
 - "pattern": one plain sentence naming the pattern borrowed, e.g. "A doctor reacting to a viral health myth, with a clear verdict in the title". Empty if none.
 - "ownHit": the O id of this channel's own breakout that the idea builds on, or "" if none.
-- "topic": the subject in 1 to 4 plain English words, as people would type it into a search box, e.g. "persistent hiccups" or "lamborghini". No channel names, no formats like "challenge" or "vlog".
-Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","topic":"","why":"","sources":[]}]}`,
+- "visual": the single image the thumbnail is built around, in one concrete sentence an illustrator could draw. Be factually exact: for health topics name the correct body part and where it is (hiccups = spasms of the diaphragm, the dome-shaped muscle under the lungs; heartburn = acid rising from the stomach into the oesophagus). Never a generic organ.
+- "topic": if the idea is built on a subject from the measured list, copy that subject exactly. Otherwise the subject in 1 to 4 plain English words, as people would type it into a search box, e.g. "persistent hiccups" or "lamborghini". No channel names, no formats like "challenge" or "vlog".
+Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","topic":"","visual":"","why":"","sources":[]}]}`,
 
   instagram: `Write 5 Instagram Reels.
 - "hook": the first line spoken or shown, under 12 words.
@@ -215,6 +223,7 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
         pattern: tidy(str(o.pattern, 240)),
         ownHit: /^O[1-4]$/i.test(str(o.ownHit, 4)) ? str(o.ownHit, 4).toUpperCase() : '',
         topic: str(o.topic, 60).replace(/["#]/g, ''),
+        visual: tidy(str(o.visual, 300)),
         ...cite(o, known),
       })).filter(i => i.title && i.concept));
 

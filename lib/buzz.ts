@@ -7,21 +7,47 @@
 // TikTok, Instagram, X and Facebook have no free public search, so they aren't read directly;
 // Wikipedia and news pick up topics that blow up there within days.
 
-import { googleNews } from './rss';
+import { googleNews, type RssItem } from './rss';
+
+// Words that describe a topic without being the topic, so they don't count as a match
+const GENERIC = new Set(('persistent severe chronic sudden early late common rare best worst home natural quick fast easy tips remedies remedy relief ' +
+  'benefits signs symptoms causes cause treatment cure risk risks facts myths guide test tests diet foods food challenge survival day days week ' +
+  'how what why when with without your from that this they them their about after before during into over under more most less than very').split(' '));
+
+/** The words a title must mention to be about this topic (first 6 letters, so plurals match). */
+function coreWords(topic: string): string[] {
+  return [...new Set(topic.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !GENERIC.has(w)).map(w => w.slice(0, 6)))];
+}
+
+/** Keeps only items whose title is really about the topic. */
+function onTopic(items: RssItem[], topic: string): RssItem[] {
+  const core = coreWords(topic);
+  if (!core.length) return items;
+  const need = core.length >= 3 ? core.length - 1 : core.length;
+  return items.filter(i => {
+    const t = i.title.toLowerCase();
+    return core.filter(w => t.includes(w)).length >= need;
+  });
+}
 
 export interface BuzzSignal {
   kind: 'searches' | 'news' | 'reddit' | 'hn';
+  label?: string;  // tag on the card, when the default doesn't fit
+  items?: RssItem[]; // the matching stories or threads, best first
   title: string;   // what the card shows as the headline
   url: string;
   stat: string;    // the number that matters, in plain words
   meta: string;    // where it came from
   lift: number;    // how much it raises the prediction (1 = no change)
+  count: number;   // stories, threads, or weekly readers
+  ratio?: number;  // Wikipedia: this week vs usual
 }
 
 const UA = { 'User-Agent': 'IdeaForge/2.0 (https://idea-forge-liart.vercel.app)' };
 const compact = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const memo = new Map<string, Promise<BuzzSignal[]>>();
+export { coreWords };
 
 async function getJSON(url: string) {
   const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(6_000) });
@@ -51,6 +77,9 @@ async function wikipedia(topic: string): Promise<BuzzSignal | null> {
   const rising = ratio >= 1.25;
   return {
     kind: 'searches',
+    count: week,
+    ratio,
+    label: rising ? 'Rising interest' : 'Ongoing interest',
     title: `People reading about "${title}"`,
     url: `https://en.wikipedia.org/wiki/${article}`,
     stat: rising
@@ -65,29 +94,33 @@ async function wikipedia(topic: string): Promise<BuzzSignal | null> {
 }
 
 async function news(topic: string): Promise<BuzzSignal | null> {
-  const items = await googleNews(`"${topic}" when:7d`, 100);
+  const items = onTopic(await googleNews(`${topic} when:7d`, 100), topic);
   if (items.length < 2) return null;
   const n = items.length;
   return {
     kind: 'news',
+    count: n,
     title: items[0].title,
     url: items[0].url,
     stat: `${n >= 100 ? '100+' : n} news stories this week`,
     meta: `Latest: ${items[0].outlet}`,
+    items: items.slice(0, 3),
     lift: n >= 30 ? 1.2 : n >= 10 ? 1.12 : n >= 4 ? 1.06 : 1.02,
   };
 }
 
 async function reddit(topic: string): Promise<BuzzSignal | null> {
-  const items = await googleNews(`${topic} site:reddit.com when:7d`, 50);
+  const items = onTopic(await googleNews(`${topic} site:reddit.com when:7d`, 50), topic);
   if (items.length < 2) return null;
   const n = items.length;
   return {
     kind: 'reddit',
+    count: n,
     title: items[0].title,
     url: items[0].url,
     stat: `${n >= 50 ? '50+' : n} Reddit threads this week`,
     meta: 'Reddit, last 7 days',
+    items: items.slice(0, 3),
     lift: n >= 10 ? 1.15 : n >= 4 ? 1.08 : 1.03,
   };
 }
@@ -100,6 +133,7 @@ async function hackerNews(topic: string): Promise<BuzzSignal | null> {
   const top = d.hits?.[0];
   return {
     kind: 'hn',
+    count: n,
     title: top?.title || topic,
     url: top?.objectID ? `https://news.ycombinator.com/item?id=${top.objectID}` : 'https://news.ycombinator.com',
     stat: `${n} Hacker News stories this week`,
@@ -120,4 +154,57 @@ export function topicBuzz(topic: string): Promise<BuzzSignal[]> {
   if (memo.size > 500) memo.delete(memo.keys().next().value as string);
   memo.set(key, p);
   return p;
+}
+
+// ── Ranking a niche's topics by how much people are talking about them now ──
+
+export interface Trend {
+  topic: string;
+  heat: number;        // 0 to 100
+  news: number;        // stories in the last 7 days
+  reddit: number;      // threads in the last 7 days
+  readers: number;     // Wikipedia readers in the last 7 days
+  rising: number;      // Wikipedia this week vs usual (1 = flat)
+  link?: { title: string; url: string; outlet: string };
+}
+
+/**
+ * Heat, 0 to 100, from volume and momentum:
+ *   news stories    up to 30  (100 stories in a week = 30)
+ *   Reddit threads  up to 30  (50 threads = 30)
+ *   readers         up to 15  (300k Wikipedia readers in a week = 15)
+ *   rising interest up to 20  (4x the usual week = 20)
+ *   Hacker News     up to 5
+ */
+export function heatOf(signals: BuzzSignal[]): number {
+  const get = (k: BuzzSignal['kind']) => signals.find(s => s.kind === k);
+  const news = get('news')?.count || 0, reddit = get('reddit')?.count || 0, hn = get('hn')?.count || 0;
+  const wiki = get('searches');
+  const h =
+    30 * Math.min(1, Math.log10(1 + news) / 2) +
+    30 * Math.min(1, Math.log10(1 + reddit) / 1.7) +
+    15 * Math.min(1, Math.log10(1 + (wiki?.count || 0)) / 5.5) +
+    20 * Math.min(1, Math.max(0, Math.log2(wiki?.ratio || 1)) / 2) +
+    5 * Math.min(1, hn / 15);
+  return Math.round(h);
+}
+
+/** Measures every candidate topic and returns them hottest first. */
+export async function rankTopics(topics: string[]): Promise<Trend[]> {
+  const unique = [...new Map(topics.map(t => [t.toLowerCase().trim(), t.trim()])).values()].filter(Boolean).slice(0, 14);
+  const measured = await Promise.all(unique.map(async topic => {
+    const s = await topicBuzz(topic).catch(() => []);
+    const get = (k: BuzzSignal['kind']) => s.find(x => x.kind === k);
+    const lead = get('reddit')?.items?.[0] || get('news')?.items?.[0];
+    return {
+      topic,
+      heat: heatOf(s),
+      news: get('news')?.count || 0,
+      reddit: get('reddit')?.count || 0,
+      readers: get('searches')?.count || 0,
+      rising: Math.round((get('searches')?.ratio || 1) * 10) / 10,
+      ...(lead ? { link: { title: lead.title, url: lead.url, outlet: lead.outlet } } : {}),
+    } satisfies Trend;
+  }));
+  return measured.filter(t => t.heat > 0).sort((a, b) => b.heat - a.heat);
 }

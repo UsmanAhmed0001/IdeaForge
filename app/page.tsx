@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Desk, PLATFORMS } from '@/components/Desk';
 import { YouTubeCard, ReelFrame, TikTokFrame, LinkedInPost, type Who } from '@/components/Frames';
-import type { Channel, Video, Profile, Source, PlatformId, PlatformIdeas, StreamEvent } from '@/lib/types';
+import type { Channel, Video, Profile, Source, PlatformId, PlatformIdeas, StreamEvent, Trend } from '@/lib/types';
 
 const SUGGESTIONS = ['MrBeast', 'Ali Abdaal', 'Veritasium'];
 
@@ -62,6 +62,7 @@ export default function Home() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sources, setSources] = useState<Source[] | null>(null);
+  const [trends, setTrends] = useState<Trend[] | null>(null);
   const [platforms, setPlatforms] = useState<Partial<PlatformIdeas>>({});
   const [failed, setFailed] = useState<Partial<Record<PlatformId, string>>>({});
   const [active, setActive] = useState<PlatformId>('youtube');
@@ -70,7 +71,7 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
 
   const resetResults = () => {
-    setChannel(null); setVideos([]); setProfile(null); setSources(null);
+    setChannel(null); setVideos([]); setProfile(null); setSources(null); setTrends(null);
     setPlatforms({}); setFailed({}); setLog([]); setActive('youtube');
   };
 
@@ -80,6 +81,7 @@ export default function Home() {
       case 'channel': setChannel(e.channel); setVideos(e.videos); break;
       case 'profile': setProfile(e.profile); break;
       case 'sources': setSources(e.sources); break;
+      case 'trends': setTrends(e.trends); break;
       case 'platform': setPlatforms(p => ({ ...p, [e.platform]: e.items })); break;
       case 'platform_error': setFailed(f => ({ ...f, [e.platform]: e.message })); break;
       case 'error': setError(e.message); setPhase('done'); break;
@@ -177,8 +179,8 @@ export default function Home() {
             <section className="intro">
               <h1>What should you post this week?</h1>
               <p>
-                Give us a YouTube channel. We read its recent uploads, this week&apos;s news and
-                what people are discussing on Reddit, then draft five posts each for YouTube,
+                Give us a YouTube channel. We measure what its audience is talking about most this week
+                across news, Reddit and Wikipedia, then draft five posts each for YouTube,
                 Instagram, TikTok, LinkedIn and Facebook.
               </p>
               <form className="ask" onSubmit={e => { e.preventDefault(); run(); }}>
@@ -284,6 +286,7 @@ export default function Home() {
                   .filter(v => !(v.seconds > 0 && v.seconds <= 180) && !/#shorts?\b/i.test(v.title))
                   .slice(0, 3)
                   .map(v => v.thumbnail)}
+                trends={trends}
                 platforms={platforms}
                 failed={failed}
                 sources={sources || []}

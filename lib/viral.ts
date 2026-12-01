@@ -72,6 +72,8 @@ export function predict(
   usage: Map<string, number>,
   typical: number,
   buzz: BuzzSignal[] = [],
+  rank = 0,        // where this idea's subject sits in this week's niche ranking (1 = hottest, 0 = not ranked)
+  ranked = 0,
 ): ViralScore {
   const used = e.sources.map(id => all.find(s => s.id === id)).filter((s): s is Source => !!s);
   const breakouts = used.filter(s => s.kind === 'youtube' && (s.multiple ?? 0) > 0);
@@ -122,7 +124,7 @@ export function predict(
 
   // ── 2. Demand right now: what people are reading and talking about this week ──
   let demand = buzz.reduce((a, b) => a * b.lift, 1);
-  for (const b of buzz) basis.push({ kind: b.kind, title: b.title, url: b.url, stat: b.stat, meta: b.meta });
+  for (const b of buzz) basis.push({ kind: b.kind, label: b.label, title: b.title, url: b.url, stat: b.stat, meta: b.meta });
   // Stories the idea was written from, when the buzz check didn't already cover them
   for (const s of cited) {
     if (buzz.some(b => b.kind === s.kind)) continue;
@@ -135,6 +137,8 @@ export function predict(
       meta: [s.kind === 'reddit' ? (s.subreddit ? `r/${s.subreddit}` : 'Reddit') : s.outlet, ago(s.date)].filter(Boolean).join(', '),
     });
   }
+  // Being one of the most talked-about subjects in the niche this week is the core of "viral"
+  if (rank >= 1 && rank <= 3 && ranked >= 3) demand *= rank === 1 ? 1.2 : 1.1;
   demand = Math.min(1.8, demand);
   if (demand > 1.01) reasons.push('people are reading and talking about this topic this week');
 
@@ -146,7 +150,10 @@ export function predict(
   // ── 3. Lead with the strongest piece of evidence ──
   const searches = buzz.find(b => b.kind === 'searches' && b.lift > 1.1);
   const talk = buzz.filter(b => b.kind === 'news' || b.kind === 'reddit').map(b => b.stat.replace(/ this week$/, ''));
-  const lead =
+  const where = rank >= 1 && rank <= 3 && ranked >= 3
+    ? `The #${rank} most talked-about subject in your niche this week${talk.length ? ` (${talk.join(', ')})` : ''}.`
+    : '';
+  const lead = where ||
     breakouts.length && proof >= 1.4 ? 'Videos built like this are beating their channels\' size right now.'
     : e.ownHit && proof >= 1.4 ? 'A follow-up to something your audience already loved.'
     : searches ? `Interest is climbing: ${searches.stat.replace(' readers', ' people read about it')}.`
