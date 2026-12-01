@@ -7,7 +7,7 @@ import { readJSON, saveJSON, signIdea } from '@/lib/store';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit, dailyBudgetLeft, rememberedChannel, rememberChannel } from '@/lib/cache';
-import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep, evidencePrompt, validateEvidence } from '@/lib/prompts';
+import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep, evidencePrompt, validateEvidence, trendPrompt, validateTrends } from '@/lib/prompts';
 import { PLATFORM_IDS, type Source, type StreamEvent, type YouTubeIdea } from '@/lib/types';
 import { ownBreakouts, predict, typicalViews } from '@/lib/viral';
 
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   if (!input) return Response.json({ error: 'Type a channel name or paste a channel link.' }, { status: 400 });
 
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  const wait = await rateLimit(ip, 'brief');
+  const wait = await rateLimit(ip, 'lookup');
   if (wait) return Response.json({ error: `Too many requests. Try again in ${Math.ceil(wait / 60)} min.` }, { status: 429 });
 
   const encoder = new TextEncoder();
@@ -57,7 +57,17 @@ export async function POST(req: NextRequest) {
       try {
         // 1. Channel
         send({ type: 'log', text: `Looking up "${input}"` });
-        const channelId = rememberedChannel(input) || await resolveChannelId(input);
+        // Anything not already known spends YouTube quota (lookup and analysis), so it has a tighter limit per visitor
+        const knownId = rememberedChannel(input);
+        if (!knownId) {
+          const waitNew = await rateLimit(ip, 'brief');
+          if (waitNew) {
+            send({ type: 'error', message: `You've looked up several new channels in a short time. Try another in ${waitNew > 90 ? `${Math.ceil(waitNew / 60)} minutes` : `${waitNew} seconds`}.` });
+            controller.close();
+            return;
+          }
+        }
+        const channelId = knownId || await resolveChannelId(input);
         rememberChannel(input, channelId);
 
         const cached = await getCached(channelId);
@@ -139,9 +149,22 @@ export async function POST(req: NextRequest) {
         // Rank subjects by measured buzz: the ones found in this week's items first, the profile's guesses after.
         // Subjects the channel covered in the last 30 days are skipped: their buzz is partly the channel's own video.
         send({ type: 'log', text: 'Measuring what people in this niche are talking about most this week' });
-        const trends = await rankTopics(
+        const measured = await rankTopics(
           [...(judged?.subjects || []), ...(profile.candidates || []), ...profile.topics].filter(t => !coveredRecently(t) && specific(t)),
         ).catch(() => []);
+        // Keep only subjects that fit this channel, each with a headline that's really about it
+        const fit = measured.length
+          ? await askJSON(SYSTEM, trendPrompt(channel, profile, videos, measured.slice(0, 10)), validateTrends, 0.1).catch(() => null)
+          : null;
+        const trends = (fit
+          ? measured.slice(0, 10).flatMap((t, i) => {
+              const v = fit[i + 1];
+              if (v && !v.fits) return [];
+              const k = Number(v?.headline.split('.')[1]);
+              const head = v && v.headline.startsWith(`${i + 1}.`) && Number.isFinite(k) ? t.candidates?.[k] : undefined;
+              return [{ ...t, link: head, candidates: undefined }];
+            })
+          : measured.map(t => ({ ...t, candidates: undefined })));
         send({ type: 'trends', trends });
         if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         send({ type: 'sources', sources });

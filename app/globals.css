@@ -681,6 +681,7 @@ button { font: inherit; color: inherit; }
 .side .heat .heat-rank { font-size: 13px; width: 20px; height: 20px; display: grid; place-items: center; background: #000; color: var(--marker); border-radius: 999px; flex-shrink: 0; }
 .side .heat .heat-row strong { flex: 1; font-size: 15px; text-transform: capitalize; }
 .side .heat .heat-row em { font-style: normal; font-weight: 800; font-size: 13px; }
+.side .heat .heat-head { font-style: italic; color: var(--ink) !important; opacity: 0.75; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .side .heat .heat-bar { display: block; height: 6px; background: rgba(0, 0, 0, 0.12); border-radius: 3px; overflow: hidden; }
 .heat-bar i { display: block; height: 100%; background: #000; border-radius: 3px; }
 .heat li:first-child .heat-bar i { background: var(--danger, #d92d20); }
@@ -945,3 +946,5 @@ button { font: inherit; color: inherit; }
   .tab { padding: 10px 12px; font-size: 15px; }
   .phone { width: 180px; }
 }
+
+.personal-note { margin: 8px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--marker); background: var(--surface); color: var(--graphite); }

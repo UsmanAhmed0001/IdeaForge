@@ -101,6 +101,8 @@ export interface YouTubeIdea extends Cited {
   visual: string;
   /** Server signature: proves this idea came from a brief, so it may be turned into a paid thumbnail */
   sig?: string;
+  /** The title states something about the creator's life; they should check it's true */
+  personal?: boolean;
   viral?: ViralScore;
 }
 

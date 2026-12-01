@@ -362,6 +362,8 @@ export interface Trend {
   rising: number;      // Wikipedia this week vs usual (1 = flat)
   trendingIn: string[];// markets where it's a trending Google search today
   link?: { title: string; url: string; outlet: string };
+  /** Example headlines and threads, checked before one is shown */
+  candidates?: { title: string; url: string; outlet: string }[];
 }
 
 /**
@@ -417,6 +419,7 @@ export async function rankTopics(topics: string[]): Promise<Trend[]> {
       rising: Math.round((get('searches')?.ratio || 1) * 10) / 10,
       trendingIn: get('google')?.where || [],
       link: lead,
+      candidates: [...(get('news')?.items || []), ...(get('reddit')?.items || [])].slice(0, 5).map(i => ({ title: i.title, url: i.url, outlet: i.outlet })),
     } as Trend;
   }));
   return measured.filter((t): t is Trend => !!t && t.heat > 0).sort((a, b) => b.heat - a.heat);

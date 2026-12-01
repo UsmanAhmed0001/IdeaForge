@@ -1,5 +1,5 @@
 import { str, strArr, objArr } from './ai';
-import { tidy, tidyHashtags, validSources, flagPersonal } from './clean';
+import { tidy, tidyHashtags, validSources, flagPersonal, personalTitle } from './clean';
 import { ownBreakouts } from './viral';
 import type { BuzzSignal } from './buzz';
 import type { Trend,
@@ -24,7 +24,8 @@ How you write:
 Honesty about the creator (this matters more than style):
 - You don't know this creator's life. Never write a personal experience, result, purchase, habit, feeling or number as if it happened to them ("I sold my camera", "it saved me ten hours a week", "I lost 5kg"). When a draft needs one, write a placeholder in square brackets for them to fill in, e.g. "[how many hours it actually saved you]" or "[your own example]".
 - Never name a real person as a guest, collaborator, interviewee or someone the creator knows, unless that person already appears in the creator's own upload titles. Talking about a public figure's public work is fine.
-- Never turn someone else's article or story into the creator's own story.`;
+- Never turn someone else's article or story into the creator's own story.
+- Titles follow the same rule. Don't title a video around something that happened to the creator ("Why I Switched Back to X", "I Quit My Job") or refer to a past video, comment or event of theirs unless it appears in their upload titles. "How I would..." or "I tried X for 30 days" is fine only as a plan for a video they could actually make.`;
 
 // ── Shared context block ──────────────────────────────────────────────────────
 
@@ -238,6 +239,7 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
         ownHit: /^O[1-4]$/i.test(str(o.ownHit, 4)) ? str(o.ownHit, 4).toUpperCase() : '',
         topic: str(o.topic, 60).replace(/["#]/g, ''),
         visual: tidy(str(o.visual, 300)),
+        personal: personalTitle(str(o.title, 140)),
         ...cite(o, known),
       })).filter(i => i.title && i.concept));
 
@@ -310,6 +312,37 @@ export function validateEvidence(raw: unknown): Record<number, string[]> | null 
   for (const [k, v] of Object.entries(keep as Record<string, unknown>)) {
     const n = Number(k);
     if (Number.isFinite(n)) out[n] = Array.isArray(v) ? v.map(x => String(x).trim()) : [];
+  }
+  return out;
+}
+
+// ── Trend check: does each trending subject fit the channel, and which headline really shows it? ──
+
+export function trendPrompt(channel: Channel, profile: Profile, videos: Video[], trends: Trend[]): string {
+  const list = trends.map((t, i) => {
+    const heads = (t.candidates || []).map((c, k) => `   ${i + 1}.${k}: ${c.title}`).join('\n');
+    return `${i + 1}. "${t.topic}"\n${heads || '   (no headlines)'}`;
+  }).join('\n');
+  return `Channel: ${channel.name}
+Covers: ${profile.topics.join('; ')}
+Recent uploads: ${videos.slice(0, 8).map(v => `"${v.title}"`).join(', ')}
+
+These subjects were measured as busy this week. For each one decide:
+- "fits": would this creator make a video about it, given their uploads? A film, company, celebrity or news story only fits if it sits inside the channel's own subject area. A name that merely shares a word with the niche doesn't fit (a film called "The Social Network" is not about networks or engineering).
+- "headline": the id of the one headline below that is genuinely about this subject, or "" if none is. Reject headlines that only share a word (a football results simulator is not about permutations; an article comparing politics to a Rubik's Cube is not about Rubik's Cubes).
+
+${list}
+
+Return {"trends": {"1": {"fits": true, "headline": "1.0"}, "2": {"fits": false, "headline": ""}}}`;
+}
+
+export function validateTrends(raw: unknown): Record<number, { fits: boolean; headline: string }> | null {
+  const t = (raw as { trends?: unknown })?.trends;
+  if (!t || typeof t !== 'object') return null;
+  const out: Record<number, { fits: boolean; headline: string }> = {};
+  for (const [k, v] of Object.entries(t as Record<string, { fits?: unknown; headline?: unknown }>)) {
+    const n = Number(k);
+    if (Number.isFinite(n) && v && typeof v === 'object') out[n] = { fits: v.fits !== false, headline: String(v.headline ?? '') };
   }
   return out;
 }

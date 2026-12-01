@@ -6,7 +6,7 @@ import type { StreamEvent } from './types';
 import { readJSON, saveJSON } from './store';
 
 // Bump this whenever prompts, scoring or the brief's shape change, so old briefs aren't served
-const BRIEF_VERSION = 'v18';
+const BRIEF_VERSION = 'v19';
 const today = () => new Date().toISOString().slice(0, 10);
 const briefPath = (channelId: string) => `briefs/${BRIEF_VERSION}/${channelId}/${today()}.json`;
 
@@ -72,8 +72,9 @@ async function bump(key: string, ttl: number): Promise<number> {
 const counters = new Map<string, { n: number; reset: number }>();
 
 const LIMITS = {
-  brief: [[60, 4], [3600, 20]],   // per IP: 4 a minute, 20 an hour
-  image: [[60, 5], [3600, 20]],   // per IP: 5 a minute, 20 an hour
+  lookup: [[60, 20], [3600, 120]], // any request, cached or not: 20 a minute, 120 an hour
+  brief: [[60, 3], [3600, 15]],    // NEW channels (these spend YouTube quota): 3 a minute, 15 an hour
+  image: [[60, 3], [3600, 12]],    // new thumbnails (paid): 3 a minute, 12 an hour
 } as const;
 
 /** Returns seconds to wait, or 0 if allowed. */

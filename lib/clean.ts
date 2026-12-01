@@ -61,3 +61,15 @@ export function flagPersonal(text: string): string {
       .join(' '))
     .join('\n');
 }
+
+// Titles can't carry a tag, so a title that states something about the creator's life or past
+// ("Why I Switched Back to WordPress", "Responding to comments on my degree video") is flagged in the UI.
+const PERSONAL_TITLE = new RegExp([
+  PERSONAL.source,
+  String.raw`\b(I|I've|we)\s+(switched|went|moved|came|got)\s+back\b`,
+  String.raw`\bwhy I\s+(left|quit|stopped|switched|moved|sold|gave up|turned down|changed)\b`,
+  String.raw`\b(responding|replying|reacting) to (comments|your comments|my)\b`,
+  String.raw`\bmy\s+[\w\s-]{0,30}\b(video|series|episode|course|book|degree|job|career|business|company)\b`,
+].join('|'), 'i');
+
+export const personalTitle = (title: string) => PERSONAL_TITLE.test(title);

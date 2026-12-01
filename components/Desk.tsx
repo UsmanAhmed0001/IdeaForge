@@ -172,6 +172,7 @@ function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls, c
     <article className="idea">
       <div>
         <YouTubeCard who={who} title={idea.title} thumbnailText={idea.thumbnailText} image={thumb || undefined} tint={index} busy={state === 'busy'} />
+        {idea.personal && <p className="personal-note">This title says something about your own life or past videos. Only use it if it&apos;s true for you.</p>}
         <div className="thumb-actions">
           {!thumb && <button className="copy" onClick={generate} disabled={state === 'busy'}>{state === 'busy' ? 'Generating…' : 'Generate thumbnail'}</button>}
           {thumb && <a className="copy" href={thumb} target="_blank" rel="noopener noreferrer" download>Open image</a>}
@@ -348,7 +349,7 @@ export function Desk({
         {trends === null ? <p className="empty" style={{ marginBottom: 24 }}>Measuring</p> : trends.length ? (
           <ol className="heat">{trends.slice(0, 6).map((t, i) => (
             <li key={t.topic}>
-              <a className="src" href={t.link?.url || `https://news.google.com/search?q=${encodeURIComponent(t.topic)}`} target="_blank" rel="noopener noreferrer">
+              <a className="src" href={t.link?.url || `https://news.google.com/search?q=${encodeURIComponent(`"${t.topic}" when:7d`)}`} target="_blank" rel="noopener noreferrer">
                 <span className="heat-row">
                   <b className="heat-rank">{i + 1}</b>
                   <strong>{t.topic}</strong>
@@ -362,6 +363,7 @@ export function Desk({
                   t.bluesky && `${t.bluesky >= 100 ? '100+' : t.bluesky} Bluesky posts`,
                   t.readers && `${compactViews(t.readers)} readers${t.rising >= 1.25 ? `, up ${t.rising}×` : ''}`,
                 ].filter(Boolean).join(', ')}</span>
+                {t.link && <span className="heat-head">e.g. {t.link.title}</span>}
               </a>
             </li>
           ))}</ol>
