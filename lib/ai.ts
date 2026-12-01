@@ -36,7 +36,7 @@ async function complete(p: Provider, model: string, system: string, user: string
     body: JSON.stringify({
       model,
       temperature,
-      max_tokens: 4000,
+      max_tokens: 12000, // thinking models spend part of this before answering; too low cuts the JSON off
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: system },

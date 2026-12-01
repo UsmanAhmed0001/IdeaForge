@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
         const [news, threads, niche] = await Promise.all([
           fetchNews(profile.searchTerms).catch(() => []),
           fetchReddit(profile.searchTerms).catch(() => []),
-          fetchNicheVideos(profile.searchTerms, channelId).catch(() => []),
+          fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) }).catch(() => []),
         ]);
         const found: Source[] = [
           ...news.map((n, i) => ({ id: `N${i + 1}`, kind: 'news' as const, title: n.title, outlet: n.outlet, url: n.url, date: n.date })),

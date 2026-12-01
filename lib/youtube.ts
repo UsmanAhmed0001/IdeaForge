@@ -125,7 +125,29 @@ export interface NicheVideo {
  * multiple, so a 40k-subscriber channel with 1M views beats a 20M-subscriber
  * channel with 2M views. Costs 100 quota units per search term, plus 2.
  */
-export async function fetchNicheVideos(terms: string[], excludeChannelId: string, limit = 8): Promise<NicheVideo[]> {
+const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(w => w.length > 2));
+const squash = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** A copy of the channel's own work: names the channel, or reuses most of one of its titles (reuploads, dubs, compilations). */
+function isCopy(title: string, owner: { name: string; titles: string[] }): boolean {
+  const name = squash(owner.name);
+  if (name.length >= 4 && squash(title).includes(name)) return true;
+  const w = words(title);
+  return owner.titles.some(t => {
+    const o = words(t);
+    if (o.size < 3) return false;
+    let shared = 0;
+    for (const x of o) if (w.has(x)) shared++;
+    return shared / o.size >= 0.6;
+  });
+}
+
+export async function fetchNicheVideos(
+  terms: string[],
+  excludeChannelId: string,
+  owner: { name: string; titles: string[] } = { name: '', titles: [] },
+  limit = 8,
+): Promise<NicheVideo[]> {
   const after = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   type Hit = { id: { videoId: string }; snippet: { title: string; channelTitle: string; channelId: string; publishedAt: string; thumbnails: YtThumbs } };
   const found = new Map<string, Omit<NicheVideo, 'views' | 'subs' | 'multiple' | 'seconds'>>();
@@ -137,6 +159,7 @@ export async function fetchNicheVideos(terms: string[], excludeChannelId: string
     }).catch(() => ({ items: [] }));
     for (const h of (d.items || []) as Hit[]) {
       if (!h.id?.videoId || h.snippet.channelId === excludeChannelId) continue;
+      if (isCopy(h.snippet.title, owner)) continue;
       found.set(h.id.videoId, {
         id: h.id.videoId,
         title: h.snippet.title.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
@@ -170,7 +193,8 @@ export async function fetchNicheVideos(terms: string[], excludeChannelId: string
       return { ...v, views: n, subs: s, multiple: s ? n / Math.max(s, 10_000) : 0, seconds: lengths.get(id) || 0 };
     })
     // Long-form only: Shorts spread through a different feed and don't predict long-form performance
-    .filter(v => !isShort(v.title, v.seconds) && v.views >= 10_000 && v.multiple >= 1.5)
+    // Real channels only: under 5,000 subscribers a "breakout" is usually a reupload or spam
+    .filter(v => !isShort(v.title, v.seconds) && v.subs >= 5_000 && v.views >= 10_000 && v.multiple >= 1.5)
     .sort((a, b) => b.multiple - a.multiple)
     .slice(0, limit);
 }
