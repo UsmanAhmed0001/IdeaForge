@@ -12,9 +12,38 @@ export interface ThumbBrief {
   thumbnailText: string;
   concept: string;
   channelFormat?: string;
+  /** One of the channel's own thumbnails, used so the same presenter appears in the new one */
+  presenter?: { data: string; mime: string };
+}
+
+/** Only YouTube's own thumbnail host, so the server never fetches arbitrary URLs. */
+export function isYouTubeThumb(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /^i\d?\.ytimg\.com$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function loadPresenter(url: string): Promise<{ data: string; mime: string } | undefined> {
+  if (!isYouTubeThumb(url)) return undefined;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+  if (!res.ok) return undefined;
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { data: buf.toString('base64'), mime: res.headers.get('content-type') || 'image/jpeg' };
 }
 
 export function imagePrompt(b: ThumbBrief): string {
+  if (b.presenter) {
+    return `The attached image is one of this channel's own YouTube thumbnails. Create a NEW 16:9 thumbnail for their next video, titled "${b.title}".
+What the video is about: ${b.concept}
+
+Keep the presenter from the attached thumbnail exactly as they appear there: the same person, face, hair, facial hair, glasses and clothing. Place them on the right third of the frame, chest up, facing the viewer, with an expressive reaction that fits this video's topic.
+Replace everything else with a new scene that shows this video's topic clearly: one bold focal object or illustration on the left or centre, strong contrast, saturated colour, clean background.
+Keep the left third darker and uncluttered, because a large headline will be added there later.
+Do not copy any text from the attached image. Do not include any text, letters, numbers, logos, watermarks or captions anywhere.`;
+  }
   return `A YouTube thumbnail image, 16:9, for a video titled "${b.title}".
 What the video is about: ${b.concept}
 ${b.channelFormat ? `The channel's usual format: ${b.channelFormat}\n` : ''}
@@ -35,7 +64,13 @@ export async function generateThumbnail(b: ThumbBrief): Promise<{ data: Buffer; 
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: imagePrompt(b) }] }],
+          contents: [{
+            role: 'user',
+            parts: [
+              ...(b.presenter ? [{ inline_data: { mime_type: b.presenter.mime, data: b.presenter.data } }] : []),
+              { text: imagePrompt(b) },
+            ],
+          }],
           generationConfig: {
             responseModalities: ['IMAGE'],
             imageConfig: { aspectRatio: '16:9' },

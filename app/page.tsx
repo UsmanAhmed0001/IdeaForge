@@ -278,7 +278,11 @@ export default function Home() {
             {profile && (
               <Desk
                 who={{ name: channel.name, handle: channel.handle, avatar: channel.avatar }}
+                channelId={channel.id}
                 channelFormat={profile.format}
+                presenterRef={[...videos]
+                  .filter(v => !(v.seconds > 0 && v.seconds <= 180) && !/#shorts?\b/i.test(v.title))
+                  .sort((a, b) => b.views - a.views)[0]?.thumbnail || ''}
                 platforms={platforms}
                 failed={failed}
                 sources={sources || []}

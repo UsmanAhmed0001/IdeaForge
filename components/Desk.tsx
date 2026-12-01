@@ -84,43 +84,75 @@ function Why({ why, ids, sources }: { why: string; ids: string[]; sources: Sourc
 const compactViews = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; pattern: string }) {
+  const kindLabel = { own: 'Your hit', breakout: 'Breakout', news: 'News', reddit: 'Reddit' } as const;
   return (
     <div className="viral" data-level={v.label.toLowerCase()}>
       <div className="viral-top">
         <span className="viral-label">{v.label} viral potential</span>
-        <span className="viral-score">{v.score}/100</span>
+        <span className="viral-score">{v.score}<small>/100</small></span>
       </div>
       <div className="viral-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.score} aria-label="Viral potential">
         <span style={{ width: `${v.score}%` }} />
       </div>
+      <p className="viral-headline">{v.headline}</p>
+
       {v.predicted && (
-        <p className="viral-predicted">
-          Predicted <b>{compactViews(v.predicted.low)}–{compactViews(v.predicted.high)}</b> views
-          <span> (your typical: {compactViews(v.predicted.typical)}, {v.predicted.lift}× lift)</span>
-        </p>
+        <div className="viral-sum" aria-label="How the prediction is worked out">
+          <div><b>{compactViews(v.predicted.typical)}</b><span>your usual views</span></div>
+          <i aria-hidden="true">×</i>
+          <div><b>{v.predicted.lift}</b><span>lift from the evidence</span></div>
+          <i aria-hidden="true">=</i>
+          <div className="viral-sum-total"><b>~{compactViews(v.predicted.expected)}</b><span>range {compactViews(v.predicted.low)}–{compactViews(v.predicted.high)}</span></div>
+        </div>
       )}
-      <p className="viral-evidence">{v.evidence}</p>
-      {pattern && <p className="viral-pattern"><span className="label">Pattern borrowed</span>{pattern}</p>}
+
+      {v.basis?.length > 0 && (
+        <div className="viral-basis">
+          <span className="label">Why we think so</span>
+          <ul>
+            {v.basis.map((b, i) => (
+              <li key={i}>
+                <a href={b.url} target="_blank" rel="noopener noreferrer" className="basis" data-kind={b.kind}>
+                  {b.thumbnail
+                    ? <img src={b.thumbnail} alt="" loading="lazy" />
+                    : <span className="basis-icon" aria-hidden="true">{b.kind === 'reddit' ? 'R' : 'N'}</span>}
+                  <span className="basis-text">
+                    <span className="basis-kind">{kindLabel[b.kind]}</span>
+                    <strong>{b.stat}</strong>
+                    <span className="basis-title">{b.title}</span>
+                    <span className="basis-meta">{b.meta}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {pattern && <p className="viral-pattern"><span className="label">The pattern we borrowed</span>{pattern}</p>}
+      <p className="viral-note">An estimate from how similar videos performed in the last 30 days, not a guarantee. Packaging and the first 30 seconds still decide it.</p>
     </div>
   );
 }
 
 // ── One row per idea, per platform ────────────────────────────────────────────
 
-function YouTubeRow({ idea, who, index, sources, channelFormat }: { idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string }) {
+function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrl }: {
+  idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string; presenterUrl: string;
+}) {
   const [thumb, setThumb] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [error, setError] = useState('');
-  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, channelFormat };
+  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, channelFormat, ...(presenterUrl ? { presenterUrl } : {}) };
 
   // Show a thumbnail that was already made for this idea (no generation, no cost)
   useEffect(() => {
     let live = true;
+    setThumb(null);
     fetch('/api/thumbnail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, peek: true }) })
       .then(r => r.json()).then(d => { if (live && d.url) setThumb(d.url); }).catch(() => {});
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idea.title, idea.thumbnailText]);
+  }, [idea.title, idea.thumbnailText, presenterUrl]);
 
   const generate = async () => {
     setState('busy'); setError('');
@@ -225,10 +257,13 @@ function FacebookRow({ idea, who, sources }: { idea: FacebookIdea; who: Who; sou
 // ── The desk ──────────────────────────────────────────────────────────────────
 
 export function Desk({
-  who, channelFormat, platforms, failed, sources, sourcesReady, active, setActive,
+  who, channelId, channelFormat, presenterRef, platforms, failed, sources, sourcesReady, active, setActive,
 }: {
   who: Who;
+  channelId: string;
   channelFormat: string;
+  /** The channel's own best-performing thumbnail, which usually shows its presenter */
+  presenterRef: string;
   platforms: Partial<PlatformIdeas>;
   failed: Partial<Record<PlatformId, string>>;
   sources: Source[];
@@ -240,6 +275,17 @@ export function Desk({
   const news = sources.filter(s => s.kind === 'news');
   const threads = sources.filter(s => s.kind === 'reddit');
   const trending = sources.filter(s => s.kind === 'youtube');
+
+  // Opt-in, remembered per channel: put the channel's presenter into generated thumbnails
+  const faceKey = `ideaforge:face:${channelId}`;
+  const [useFace, setUseFace] = useState(false);
+  useEffect(() => {
+    try { setUseFace(localStorage.getItem(faceKey) === '1'); } catch { /* storage unavailable */ }
+  }, [faceKey]);
+  const toggleFace = (on: boolean) => {
+    setUseFace(on);
+    try { localStorage.setItem(faceKey, on ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
 
   return (
     <section className="desk">
@@ -267,8 +313,18 @@ export function Desk({
           )}
           {!failed[active] && !list && <p className="pending">Writing {PLATFORMS.find(p => p.id === active)?.name} drafts</p>}
 
+          {active === 'youtube' && presenterRef && list && (
+            <label className="presenter">
+              <input type="checkbox" checked={useFace} onChange={e => toggleFace(e.target.checked)} />
+              <img src={presenterRef} alt="This channel's most-viewed thumbnail" />
+              <span>
+                <strong>Put the presenter from my thumbnails in generated ones</strong>
+                <span>We copy the person from this thumbnail into each new one, so your face stays your brand. Only tick this if it&apos;s your channel or you have the creator&apos;s permission.</span>
+              </span>
+            </label>
+          )}
           {active === 'youtube' && (list as YouTubeIdea[] | undefined)?.map((idea, i) =>
-            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} />)}
+            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} presenterUrl={useFace ? presenterRef : ''} />)}
           {active === 'instagram' && (list as InstagramIdea[] | undefined)?.map((idea, i) =>
             <InstagramRow key={i} idea={idea} who={who} index={i} sources={sources} />)}
           {active === 'tiktok' && (list as TikTokIdea[] | undefined)?.map((idea, i) =>

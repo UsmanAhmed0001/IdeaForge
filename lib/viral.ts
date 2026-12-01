@@ -17,7 +17,7 @@
 //   range = typical × max(0.5, 0.6 × lift)  to  typical × 1.6 × lift
 //   score = 30 + 26 × log₂(lift), capped at 95   (lift 1 → 30, 2 → 56, 3 → 71, 5 → 90)
 
-import type { Source, Video, ViralScore } from './types';
+import type { Basis, Source, Video, ViralScore } from './types';
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -53,10 +53,15 @@ export function ownBreakouts(videos: Video[]): { video: Video; multiple: number 
 }
 
 export interface IdeaEvidence {
-  sources: string[];          // ids the idea cites
-  ownMultiple: number | null; // own hit it builds on, as a multiple of typical
-  ownShare: number;           // how many ideas cite that same own hit
+  sources: string[];                                   // ids the idea cites
+  ownHit: { video: Video; multiple: number } | null;  // the creator's own upload it builds on
+  ownShare: number;                                    // how many ideas cite that same own hit
 }
+
+const ago = (iso?: string) => {
+  const d = Math.round(ageDays(iso));
+  return !iso ? '' : d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+};
 
 export function predict(
   e: IdeaEvidence,
@@ -71,10 +76,21 @@ export function predict(
   const lifts: number[] = [];
   const reasons: string[] = [];
 
-  if (e.ownMultiple && e.ownMultiple > 1) {
-    const raw = Math.min(3, Math.sqrt(e.ownMultiple)); // follow-ups rarely match the original hit
+  const basis: Basis[] = [];
+
+  if (e.ownHit && e.ownHit.multiple > 1) {
+    const { video, multiple } = e.ownHit;
+    const raw = Math.min(3, Math.sqrt(multiple)); // follow-ups rarely match the original hit
     lifts.push(1 + (raw - 1) / Math.max(1, e.ownShare));
-    reasons.push(`builds on your upload that got ${x(e.ownMultiple)}× your usual views`);
+    reasons.push(`builds on your upload that got ${x(multiple)}× your usual views`);
+    basis.push({
+      kind: 'own',
+      title: video.title,
+      url: `https://www.youtube.com/watch?v=${video.id}`,
+      thumbnail: video.thumbnail,
+      stat: `${compact(video.views)} views, ${x(multiple)}× your usual`,
+      meta: `Your video${video.publishedAt ? `, ${ago(video.publishedAt)}` : ''}`,
+    });
   }
 
   for (const b of breakouts) {
@@ -82,6 +98,14 @@ export function predict(
     const share = usage.get(b.id) || 1;
     const fresh = ageDays(b.date) <= 14 ? 1 : 0.85; // older trends may have cooled
     lifts.push(1 + ((raw - 1) * fresh) / share);
+    basis.push({
+      kind: 'breakout',
+      title: b.title,
+      url: b.url,
+      thumbnail: b.thumbnail,
+      stat: `${compact(b.views || 0)} views on a ${compact(b.subs || 0)}-subscriber channel, ${x(b.multiple!)}× its size`,
+      meta: [b.outlet, ago(b.date)].filter(Boolean).join(', '),
+    });
   }
   if (breakouts.length) {
     const m = median(breakouts.map(b => b.multiple!));
@@ -94,11 +118,32 @@ export function predict(
   if (hook) {
     lift *= 1.15;
     reasons.push('has a news hook this week');
+    for (const s of used.filter(s => s.kind === 'news' || s.kind === 'reddit')) {
+      basis.push({
+        kind: s.kind as 'news' | 'reddit',
+        title: s.title,
+        url: s.url,
+        stat: s.kind === 'reddit' && s.comments ? `${s.comments.toLocaleString('en-GB')} comments` : 'In the news this week',
+        meta: [s.kind === 'reddit' ? (s.subreddit ? `r/${s.subreddit}` : 'Reddit') : s.outlet, ago(s.date)].filter(Boolean).join(', '),
+      });
+    }
   }
   lift = Math.min(5, lift);
 
   const score = Math.round(Math.min(95, Math.max(5, 30 + 26 * Math.log2(lift))));
   const label: ViralScore['label'] = score >= 70 ? 'High' : score >= 45 ? 'Medium' : 'Low';
+
+  const expected = typical * lift;
+  const headline =
+    label === 'High'
+      ? `Strong bet: videos built like this are breaking out right now. Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
+      : label === 'Medium'
+        ? breakouts.length
+          ? `Promising: similar videos are beating their channels' size. Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
+          : `Promising: a follow-up to something your audience already loved. Expect around ${compact(expected)} views.`
+        : basis.length
+          ? `Solid pick with some upside. Expect around ${compact(expected)} views, close to your usual.`
+          : `A fresh angle with no track record yet. Expect around your usual ${compact(typical)} views, and it could surprise you.`;
 
   const evidence = reasons.length
     ? reasons.join(', ').replace(/^./, c => c.toUpperCase()) + '.'
@@ -107,9 +152,12 @@ export function predict(
   return {
     score,
     label,
+    headline,
     evidence,
+    basis,
     predicted: typical
       ? {
+          expected: Math.round(expected),
           typical: Math.round(typical),
           lift: Math.round(lift * 10) / 10,
           low: Math.round(typical * Math.max(0.5, 0.6 * lift)),

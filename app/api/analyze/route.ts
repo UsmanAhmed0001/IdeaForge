@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
           ...niche.map((v, i) => ({
             id: `Y${i + 1}`, kind: 'youtube' as const, title: v.title, outlet: v.channel,
             url: `https://www.youtube.com/watch?v=${v.id}`, date: v.publishedAt, views: v.views,
-            subs: v.subs, multiple: Math.round(v.multiple * 10) / 10,
+            subs: v.subs, multiple: Math.round(v.multiple * 10) / 10, thumbnail: v.thumbnail,
           })),
         ];
 
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
                 .map(idea => {
                   const hit = idea.ownHit ? own[Number(idea.ownHit.slice(1)) - 1] : undefined;
                   const viral = predict(
-                    { sources: idea.sources, ownMultiple: hit?.multiple ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
+                    { sources: idea.sources, ownHit: hit ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
                     sources, usage, typical,
                   );
                   return { ...idea, ownHit: hit ? idea.ownHit : '', viral };

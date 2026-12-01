@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { generateThumbnail } from '@/lib/image';
+import { generateThumbnail, isYouTubeThumb, loadPresenter } from '@/lib/image';
 import { fingerprint, saveFile, storedUrl } from '@/lib/store';
 import { rateLimit } from '@/lib/cache';
 
@@ -17,10 +17,13 @@ export async function POST(req: NextRequest) {
   const concept = typeof body.concept === 'string' ? body.concept.trim().slice(0, 900) : '';
   const channelFormat = typeof body.channelFormat === 'string' ? body.channelFormat.trim().slice(0, 200) : '';
   const peek = body.peek === true;
+  // The channel's own thumbnail to copy the presenter from. Only sent when the user has
+  // confirmed it's their channel (or they have permission), and only from YouTube's image host.
+  const presenterUrl = typeof body.presenterUrl === 'string' && isYouTubeThumb(body.presenterUrl) ? body.presenterUrl : '';
 
   if (!title) return Response.json({ error: 'Missing the video title.' }, { status: 400 });
 
-  const id = fingerprint(title.toLowerCase(), thumbnailText.toLowerCase());
+  const id = fingerprint(title.toLowerCase(), thumbnailText.toLowerCase(), presenterUrl);
   const pathname = `thumbs/${id}.png`;
 
   // 1. Already made? Free.
@@ -37,7 +40,8 @@ export async function POST(req: NextRequest) {
   if (wait) return Response.json({ error: `Thumbnail limit reached. Try again in ${Math.ceil(wait / 60)} min.` }, { status: 429 });
 
   try {
-    const img = await generateThumbnail({ title, thumbnailText, concept, channelFormat });
+    const presenter = presenterUrl ? await loadPresenter(presenterUrl).catch(() => undefined) : undefined;
+    const img = await generateThumbnail({ title, thumbnailText, concept, channelFormat, presenter });
     const url = (await saveFile(pathname, img.data, img.mime)) || `data:${img.mime};base64,${img.data.toString('base64')}`;
     if (memory.size > 300) memory.delete(memory.keys().next().value as string);
     memory.set(id, url);

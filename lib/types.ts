@@ -42,6 +42,8 @@ export interface Source {
   subs?: number;
   /** YouTube only: views ÷ subscribers. 10 means 10× more views than the channel has subscribers. */
   multiple?: number;
+  /** YouTube only */
+  thumbnail?: string;
   title: string;
   outlet: string;
   subreddit?: string;
@@ -56,12 +58,27 @@ interface Cited {
   sources: string[];
 }
 
+/** One piece of real evidence behind a prediction, shown to the creator with a link. */
+export interface Basis {
+  kind: 'own' | 'breakout' | 'news' | 'reddit';
+  title: string;
+  url: string;
+  thumbnail?: string;
+  /** e.g. "2.4M views on a 180K-subscriber channel, 13× its size" */
+  stat: string;
+  /** e.g. "Health Insider, 6 days ago" */
+  meta: string;
+}
+
 export interface ViralScore {
   score: number;
   label: 'High' | 'Medium' | 'Low';
+  /** One encouraging, honest line for the creator */
+  headline: string;
   evidence: string;
+  basis: Basis[];
   /** Predicted first-month views: typical × lift, with a low–high range */
-  predicted?: { low: number; high: number; typical: number; lift: number };
+  predicted?: { low: number; high: number; expected: number; typical: number; lift: number };
 }
 
 export interface YouTubeIdea extends Cited {
