@@ -9,8 +9,8 @@
 //
 // Evidence lifts:
 //   own hit   = √(that upload's views ÷ typical), max 3       (proven with this audience; follow-ups rarely match the original)
-//   breakout  = √(breakout's views-per-subscriber ÷ this channel's views-per-subscriber), max 3
-//               (another channel's result, so it's damped by the square root and capped)
+//   breakout  = 1 + 0.45 × log₂(breakout's views ÷ its subscribers), max 3
+//               (2× → 1.45, 4× → 1.9, 8× → 2.35, 16× → 2.8; another channel's result, so it's damped)
 // Evidence shared by k ideas only counts 1/k of its extra lift for each, so one lucky
 // video can't make every idea look like a hit.
 //
@@ -63,14 +63,10 @@ export function predict(
   all: Source[],
   usage: Map<string, number>,
   typical: number,
-  subscribers: number,
 ): ViralScore {
   const used = e.sources.map(id => all.find(s => s.id === id)).filter((s): s is Source => !!s);
   const breakouts = used.filter(s => s.kind === 'youtube' && (s.multiple ?? 0) > 0);
   const hook = used.some(s => s.kind === 'news' || s.kind === 'reddit');
-
-  // This channel's own views-per-subscriber, the yardstick for other channels' breakouts
-  const ownRatio = Math.max(typical / Math.max(subscribers, 10_000), 0.02);
 
   const lifts: number[] = [];
   const reasons: string[] = [];
@@ -82,7 +78,7 @@ export function predict(
   }
 
   for (const b of breakouts) {
-    const raw = Math.min(3, Math.max(1, Math.sqrt(b.multiple! / ownRatio)));
+    const raw = Math.min(3, 1 + 0.45 * Math.log2(Math.max(1, b.multiple!)));
     const share = usage.get(b.id) || 1;
     const fresh = ageDays(b.date) <= 14 ? 1 : 0.85; // older trends may have cooled
     lifts.push(1 + ((raw - 1) * fresh) / share);

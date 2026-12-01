@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
                   const hit = idea.ownHit ? own[Number(idea.ownHit.slice(1)) - 1] : undefined;
                   const viral = predict(
                     { sources: idea.sources, ownMultiple: hit?.multiple ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
-                    sources, usage, typical, channel.subscribers,
+                    sources, usage, typical,
                   );
                   return { ...idea, ownHit: hit ? idea.ownHit : '', viral };
                 })
