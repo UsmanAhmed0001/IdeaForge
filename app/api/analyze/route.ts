@@ -164,7 +164,8 @@ export async function POST(req: NextRequest) {
               const head = v && v.headline.startsWith(`${i + 1}.`) && Number.isFinite(k) ? t.candidates?.[k] : undefined;
               return [{ ...t, link: head, candidates: undefined }];
             })
-          : measured.map(t => ({ ...t, candidates: undefined })));
+          : measured.map(t => ({ ...t, link: undefined, candidates: undefined })));
+        if (!fit && measured.length) console.error('[analyze] trend check failed, showing unchecked subjects without headlines');
         send({ type: 'trends', trends });
         if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
         send({ type: 'sources', sources });

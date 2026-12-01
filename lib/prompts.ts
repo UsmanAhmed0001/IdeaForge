@@ -336,13 +336,22 @@ ${list}
 Return {"trends": {"1": {"fits": true, "headline": "1.0"}, "2": {"fits": false, "headline": ""}}}`;
 }
 
+/** Accepts the shapes models actually return: {"trends": {"1": {...}}}, {"1": {...}}, or a list in order. */
 export function validateTrends(raw: unknown): Record<number, { fits: boolean; headline: string }> | null {
-  const t = (raw as { trends?: unknown })?.trends;
-  if (!t || typeof t !== 'object') return null;
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const t = r.trends ?? r.subjects ?? r.results ?? raw;
+  const entries: [number, unknown][] = Array.isArray(t)
+    ? t.map((v, i) => [Number((v as { id?: unknown; n?: unknown })?.id ?? (v as { n?: unknown })?.n ?? i + 1), v])
+    : Object.entries(t as Record<string, unknown>).map(([k, v]) => [Number(String(k).replace(/\D/g, '')), v]);
   const out: Record<number, { fits: boolean; headline: string }> = {};
-  for (const [k, v] of Object.entries(t as Record<string, { fits?: unknown; headline?: unknown }>)) {
-    const n = Number(k);
-    if (Number.isFinite(n) && v && typeof v === 'object') out[n] = { fits: v.fits !== false, headline: String(v.headline ?? '') };
+  for (const [n, v] of entries) {
+    if (!Number.isFinite(n) || n < 1 || !v || typeof v !== 'object') continue;
+    const o = v as { fits?: unknown; headline?: unknown };
+    const fits = o.fits === false || o.fits === 'false' || o.fits === 'no' ? false : true;
+    const h = o.headline === null || o.headline === undefined ? '' : String(o.headline);
+    // "3" or 3 means headline 3 of this subject; "2.3" is already in full form
+    out[n] = { fits, headline: h === '' || h === '-1' ? '' : h.includes('.') ? h : `${n}.${h}` };
   }
-  return out;
+  return Object.keys(out).length ? out : null;
 }

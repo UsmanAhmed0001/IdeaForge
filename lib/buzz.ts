@@ -402,7 +402,9 @@ function concrete(topic: string, signals: BuzzSignal[]): boolean {
 
 /** Measures every candidate subject and returns them hottest first. */
 export async function rankTopics(topics: string[]): Promise<Trend[]> {
-  const unique = [...new Map(topics.map(t => [t.toLowerCase().trim(), t.trim()])).values()].filter(Boolean).slice(0, 14);
+  // "Rubik cube" and "Rubik's Cube" are the same subject: compare letters and digits only, ignoring a possessive 's
+  const key = (t: string) => t.toLowerCase().replace(/'s\b/g, '').replace(/[^\p{L}\p{N}]/gu, '');
+  const unique = [...new Map(topics.filter(t => t.trim()).map(t => [key(t), t.trim()])).values()].slice(0, 14);
   const measured = await Promise.all(unique.map(async topic => {
     const s = await topicBuzz(topic).catch(() => []);
     if (!concrete(topic, s)) return null;
