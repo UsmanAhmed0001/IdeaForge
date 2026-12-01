@@ -73,3 +73,23 @@ const PERSONAL_TITLE = new RegExp([
 ].join('|'), 'i');
 
 export const personalTitle = (title: string) => PERSONAL_TITLE.test(title);
+
+// ── Factual claims in titles ─────────────────────────────────────────────────
+// "Why Most Experts Now Believe Aliens Exist", "The Golden Ratio Was Wrong", "Synthetic Diamonds Have
+// Halved the Price of Gems": statements of fact a creator would need a source for. Questions are fine.
+
+const CLAIM = new RegExp([
+  String.raw`\b(most |many |all |top )?(experts?|scientists?|physicists?|doctors?|researchers?|mathematicians?|economists?|studies|science)\s+(now\s+|finally\s+|suddenly\s+|have\s+|are\s+)*(believe|agree|say|think|admit|confirm|prove[ds]?|found|discovered|convinced|using|warn)\b`,
+  String.raw`\b(was|were|is|are)\s+(all\s+)?(wrong|a lie|a myth|fake|dead|over|finished|solved|debunked)\b`,
+  String.raw`\b(finally\s+)?(solved|cured|proved|proven|debunked|confirmed|disproved)\b`,
+  String.raw`\b(halved|doubled|tripled|collapsed|crashed|skyrocketed|exploded|destroyed|killed)\b`,
+  String.raw`\b(just|finally)\s+(solved|cracked|broke|beat|changed)\b`,
+  String.raw`\bthe (truth|real reason|secret)\b`,
+].join('|'), 'i');
+
+/** A title that states something as fact (and isn't phrased as a question). */
+export const claimTitle = (title: string) => !/\?\s*$/.test(title.split('|')[0].trim()) && CLAIM.test(title);
+
+// "why" lines that say the idea is trending or in the news need something to back them up
+const BUZZ_CLAIM = /\b(trend|trending|search(es|ed)?|in the news|headline|reddit|everyone('s| is) talking|going viral|this week|right now|spik)/i;
+export const claimsBuzz = (why: string) => BUZZ_CLAIM.test(why);

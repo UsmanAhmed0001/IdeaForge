@@ -4,6 +4,7 @@ import { resolveChannelId, fetchChannel, fetchNicheVideos, presenterAllowed } fr
 import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
 import { googleNews } from '@/lib/rss';
 import { readJSON, saveJSON, signIdea } from '@/lib/store';
+import { claimsBuzz } from '@/lib/clean';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit, dailyBudgetLeft, rememberedChannel, rememberChannel } from '@/lib/cache';
@@ -259,6 +260,11 @@ export async function POST(req: NextRequest) {
                 })
                 .sort((a, b) => b.viral.score - a.viral.score);
             }
+            // A "why" that says the idea is trending or in the news must have something behind it
+            items = (items as { why: string; sources: string[]; viral?: { basis: unknown[] } }[]).map(i =>
+              claimsBuzz(i.why) && !i.sources.length && !(i.viral?.basis?.length)
+                ? { ...i, why: 'A fresh angle on what your audience already watches. Nothing outside your channel backs it this week, so treat it as an experiment.' }
+                : i) as typeof items;
             send({ type: 'platform', platform, items });
             send({ type: 'log', text: `${NAMES[platform]} drafts ready` });
           } catch (err) {

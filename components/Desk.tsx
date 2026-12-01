@@ -173,6 +173,11 @@ function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls, c
       <div>
         <YouTubeCard who={who} title={idea.title} thumbnailText={idea.thumbnailText} image={thumb || undefined} tint={index} busy={state === 'busy'} />
         {idea.personal && <p className="personal-note">This title says something about your own life or past videos. Only use it if it&apos;s true for you.</p>}
+        {idea.claim && !idea.personal && (
+          <p className="personal-note">
+            This title states something as fact. {idea.sources.length ? 'Check the source below supports it' : 'No source here backs it, so check before posting'}, or turn it into a question.
+          </p>
+        )}
         <div className="thumb-actions">
           {!thumb && <button className="copy" onClick={generate} disabled={state === 'busy'}>{state === 'busy' ? 'Generating…' : 'Generate thumbnail'}</button>}
           {thumb && <a className="copy" href={thumb} target="_blank" rel="noopener noreferrer" download>Open image</a>}

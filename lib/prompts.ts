@@ -1,5 +1,5 @@
 import { str, strArr, objArr } from './ai';
-import { tidy, tidyHashtags, validSources, flagPersonal, personalTitle } from './clean';
+import { tidy, tidyHashtags, validSources, flagPersonal, personalTitle, claimTitle } from './clean';
 import { ownBreakouts } from './viral';
 import type { BuzzSignal } from './buzz';
 import type { Trend,
@@ -25,6 +25,7 @@ Honesty about the creator (this matters more than style):
 - You don't know this creator's life. Never write a personal experience, result, purchase, habit, feeling or number as if it happened to them ("I sold my camera", "it saved me ten hours a week", "I lost 5kg"). When a draft needs one, write a placeholder in square brackets for them to fill in, e.g. "[how many hours it actually saved you]" or "[your own example]".
 - Never name a real person as a guest, collaborator, interviewee or someone the creator knows, unless that person already appears in the creator's own upload titles. Talking about a public figure's public work is fine.
 - Never turn someone else's article or story into the creator's own story.
+- A title must never state something as a fact about the world (what experts believe, that something was wrong, solved, halved or proven) unless a source you cite in "sources" says exactly that. When you're not sure, make the title a question. Every claim-style title will be shown to the creator with a warning, so prefer questions and curiosity over verdicts.
 - No title may claim more than the sources show. Never write "scientists are convinced", "proven", "everyone agrees", "finally solved", "debunked" or similar unless a cited source says exactly that. Ask the question instead ("Are Scientists Closer to Finding Alien Life?").
 - Titles follow the same rule. Don't title a video around something that happened to the creator ("Why I Switched Back to X", "I Quit My Job") or refer to a past video, comment or event of theirs unless it appears in their upload titles. "How I would..." or "I tried X for 30 days" is fine only as a plan for a video they could actually make.`;
 
@@ -241,6 +242,7 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
         topic: str(o.topic, 60).replace(/["#]/g, ''),
         visual: tidy(str(o.visual, 300)),
         personal: personalTitle(str(o.title, 140)),
+        claim: claimTitle(str(o.title, 140)),
         ...cite(o, known),
       })).filter(i => i.title && i.concept));
 

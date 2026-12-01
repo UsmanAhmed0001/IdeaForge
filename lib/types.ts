@@ -103,6 +103,8 @@ export interface YouTubeIdea extends Cited {
   sig?: string;
   /** The title states something about the creator's life; they should check it's true */
   personal?: boolean;
+  /** The title states something as fact; the creator should check a source backs it */
+  claim?: boolean;
   viral?: ViralScore;
 }
 
