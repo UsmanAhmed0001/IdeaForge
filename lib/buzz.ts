@@ -202,7 +202,7 @@ async function reddit(topic: string): Promise<BuzzSignal | null> {
     };
   }
   // Fallback: Reddit threads that Google News has indexed (titles only)
-  const items = onTopic(await googleNews(`${phrase(topic)} site:reddit.com when:7d`, 50), topic);
+  const items = onTopic(await googleNews(`${topic} site:reddit.com when:7d`, 50), topic);
   if (items.length < 2) return null;
   const n = items.length;
   return {

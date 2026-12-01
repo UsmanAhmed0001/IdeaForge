@@ -1,6 +1,7 @@
 import { str, strArr, objArr } from './ai';
-import { tidy, tidyHashtags, validSources } from './clean';
+import { tidy, tidyHashtags, validSources, flagPersonal } from './clean';
 import { ownBreakouts } from './viral';
+import type { BuzzSignal } from './buzz';
 import type { Trend,
   Channel, Video, Profile, Source, PlatformId,
   YouTubeIdea, InstagramIdea, TikTokIdea, LinkedInIdea, FacebookIdea,
@@ -146,7 +147,7 @@ And a wider sweep of this week's headlines and Reddit threads across the niche:
 ${sweep.map(t => `- ${t}`).join('\n') || '(none)'}
 
 1. "keep": the ids above (not the sweep) this channel's viewers would genuinely care about AND that this creator could credibly make a video about. Be strict: drop anything off-topic, only loosely related, or that merely shares a keyword. Also drop anything whose title is in a language this channel's audience wouldn't read.
-2. "subjects": up to 12 specific subjects that people are actually discussing in ALL of these items and that fit this channel. Each 1 to 4 words exactly as typed into Google, a real named thing: a condition, food, product, person, film, game, event, place or brand (e.g. "prostate cancer", "Hunger Games", "Ozempic"). Never generic everyday words (house, trees, water, money), whole countries or continents, or formats like challenges or tips. Most-discussed first.
+2. "subjects": up to 12 specific subjects that people are actually discussing in ALL of these items and that fit this channel. Each 1 to 4 words exactly as typed into Google, a real named thing: a condition, food, product, person, film, game, event, place or brand (e.g. "prostate cancer", "Hunger Games", "Ozempic"). Never generic everyday words (house, trees, water, money), whole countries or continents, or formats like challenges or tips. Only subjects this creator would make a video about given their uploads: a company, product or person counts only if it sits inside the channel's own subject area (a maths channel covers a proof or a mathematician, not a chip maker's share price). Most-discussed first.
 Return {"keep": ["ids"], "subjects": ["..."]}`;
 }
 
@@ -232,7 +233,7 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
       return (raw: unknown) => need<YouTubeIdea>(items(raw).map(o => ({
         title: tidy(str(o.title, 140)),
         thumbnailText: tidy(str(o.thumbnailText, 40)),
-        concept: tidy(str(o.concept, 900)),
+        concept: flagPersonal(tidy(str(o.concept, 900))),
         pattern: tidy(str(o.pattern, 240)),
         ownHit: /^O[1-4]$/i.test(str(o.ownHit, 4)) ? str(o.ownHit, 4).toUpperCase() : '',
         topic: str(o.topic, 60).replace(/["#]/g, ''),
@@ -242,37 +243,73 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
 
     case 'instagram':
       return (raw: unknown) => need<InstagramIdea>(items(raw).map(o => ({
-        hook: tidy(str(o.hook, 140)),
+        hook: flagPersonal(tidy(str(o.hook, 140))),
         coverText: tidy(str(o.coverText, 50)),
-        caption: tidy(str(o.caption, 900)),
+        caption: flagPersonal(tidy(str(o.caption, 900))),
         hashtags: tidyHashtags(strArr(o.hashtags, 12, 40)),
-        shot: tidy(str(o.shot, 400)),
+        shot: flagPersonal(tidy(str(o.shot, 400))),
         ...cite(o, known),
       })).filter(i => i.hook && i.caption));
 
     case 'tiktok':
       return (raw: unknown) => need<TikTokIdea>(items(raw).map(o => ({
-        hook: tidy(str(o.hook, 120)),
+        hook: flagPersonal(tidy(str(o.hook, 120))),
         onScreenText: tidy(str(o.onScreenText, 60)),
-        beats: strArr(o.beats, 6, 160).map(tidy),
+        beats: strArr(o.beats, 6, 160).map(b => flagPersonal(tidy(b))),
         sound: tidy(str(o.sound, 200)),
         ...cite(o, known),
       })).filter(i => i.hook && i.beats.length));
 
     case 'linkedin':
       return (raw: unknown) => need<LinkedInIdea>(items(raw).map(o => ({
-        opener: tidy(str(o.opener, 200)),
-        body: tidy(str(o.body, 1400)),
+        opener: flagPersonal(tidy(str(o.opener, 200))),
+        body: flagPersonal(tidy(str(o.body, 1400))),
         question: tidy(str(o.question, 200)),
         ...cite(o, known),
       })).filter(i => i.opener && i.body));
 
     case 'facebook':
       return (raw: unknown) => need<FacebookIdea>(items(raw).map(o => ({
-        opener: tidy(str(o.opener, 160)),
-        body: tidy(str(o.body, 1000)),
+        opener: flagPersonal(tidy(str(o.opener, 160))),
+        body: flagPersonal(tidy(str(o.body, 1000))),
         question: tidy(str(o.question, 200)),
         ...cite(o, known),
       })).filter(i => i.opener && i.body));
   }
+}
+
+// ── Evidence check: does each piece of evidence really support its idea? ─────
+
+export function evidencePrompt(ideas: YouTubeIdea[], buzz: BuzzSignal[][], sources: Source[]): string {
+  const blocks = ideas.map((idea, n) => {
+    const lines = [
+      ...idea.sources.map(id => {
+        const s = sources.find(x => x.id === id);
+        return s ? `${n + 1}.${id} [${s.kind === 'youtube' ? 'similar video' : s.kind}] ${s.title}` : '';
+      }),
+      ...buzz[n].map((b, k) => `${n + 1}.b${k} [${b.kind === 'searches' ? `Wikipedia article "${b.wikiTitle || ''}"` : b.kind}] ${b.title}`),
+    ].filter(Boolean);
+    return `IDEA ${n + 1}: "${idea.title}"\n${idea.concept.slice(0, 300)}\nEvidence:\n${lines.join('\n') || '(none)'}`;
+  }).join('\n\n');
+  return `For each video idea below, decide which pieces of evidence genuinely support it.
+
+Keep an item only if:
+- it is about the same specific thing, person, event or problem the idea is about (not just a shared word or a broad category), or
+- for a [similar video], the idea clearly borrows that video's format or hook.
+Drop anything that only shares a keyword, a loose theme, or is about a different thing with a similar name (e.g. "The Independent" newspaper for an idea about running an independent business, a novel on a bestseller list for an idea about leaving medicine).
+
+${blocks}
+
+Return {"keep": {"1": ["1.N2", "1.b0"], "2": [], ...}} using the exact ids above.`;
+}
+
+export function validateEvidence(raw: unknown): Record<number, string[]> | null {
+  const keep = (raw as { keep?: unknown })?.keep;
+  if (!keep || typeof keep !== 'object') return null;
+  const out: Record<number, string[]> = {};
+  for (const [k, v] of Object.entries(keep as Record<string, unknown>)) {
+    const n = Number(k);
+    if (Number.isFinite(n)) out[n] = Array.isArray(v) ? v.map(x => String(x).trim()) : [];
+  }
+  return out;
 }

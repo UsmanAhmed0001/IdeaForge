@@ -35,3 +35,29 @@ export function tidyHashtags(tags: string[]): string[] {
 export function validSources(ids: string[], known: Set<string>): string[] {
   return [...new Set(ids.map(s => s.toUpperCase().replace(/[^NRY0-9]/g, '')))].filter(id => known.has(id)).slice(0, 3);
 }
+
+// ── Personal claims ──────────────────────────────────────────────────────────
+// The writer doesn't know the creator's life. A sentence where the creator describes something that
+// happened to them ("I sold my favourite camera", "My first videos were terrible") is marked so they
+// check it before posting, instead of publishing a story that may not be true.
+
+const PERSONAL = new RegExp([
+  String.raw`\b(I|I've|I'd|I had|we)\s+(finally\s+|actually\s+|once\s+|just\s+)?(sold|quit|left|lost|gained|made|earned|bought|tried|tested|spent|saved|built|started|moved|switched|stopped|launched|failed|learned|learnt|realised|realized|discovered|decided|grew|wasted|turned down|said no|went|took|used to|had to|got)\b`,
+  String.raw`\bmy (first|last|old|biggest|worst|best)\b`,
+  String.raw`\b(saved|cost|made|earned|lost) me\b`,
+  String.raw`\bwhen I (was|first|started|got|had)\b`,
+].join('|'), 'i');
+
+const TAG = '[If true for you] ';
+
+/** Marks each sentence that states a personal experience as something to check. */
+export function flagPersonal(text: string): string {
+  if (!text || !PERSONAL.test(text)) return text;
+  return text
+    .split('\n')
+    .map(line => line
+      .split(/(?<=[.!?])\s+/)
+      .map(s => (PERSONAL.test(s) && !s.includes(TAG.trim()) && !/^\[/.test(s) ? TAG + s : s))
+      .join(' '))
+    .join('\n');
+}

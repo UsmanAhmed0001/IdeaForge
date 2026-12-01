@@ -59,6 +59,15 @@ export async function resolveChannelId(raw: string): Promise<string> {
     const d = await yt('channels', { part: 'id', forUsername: parsed.value });
     if (d.items?.length) return d.items[0].id;
   }
+  // A name like "Ali Abdaal" is usually also the handle (@aliabdaal). Checking that costs 1 quota unit
+  // instead of 100 for a search, and it only counts if the channel's name really matches.
+  const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const guess = squash(parsed.value);
+  if (guess.length >= 3 && guess.length <= 30) {
+    const h = await yt('channels', { part: 'snippet', forHandle: guess }).catch(() => null);
+    const c = h?.items?.[0];
+    if (c && squash(c.snippet?.title || '').startsWith(guess)) return c.id;
+  }
   const d = await yt('search', { part: 'id', type: 'channel', maxResults: '1', q: parsed.value });
   const id = d.items?.[0]?.id?.channelId;
   if (!id) throw new Error(`Couldn't find a channel called "${parsed.value}".`);

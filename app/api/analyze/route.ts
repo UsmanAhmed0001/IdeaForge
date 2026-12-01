@@ -3,10 +3,11 @@ import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos, presenterAllowed } from '@/lib/youtube';
 import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
 import { googleNews } from '@/lib/rss';
+import { readJSON, saveJSON } from '@/lib/store';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit, dailyBudgetLeft, rememberedChannel, rememberChannel } from '@/lib/cache';
-import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep } from '@/lib/prompts';
+import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep, evidencePrompt, validateEvidence } from '@/lib/prompts';
 import { PLATFORM_IDS, type Source, type StreamEvent, type YouTubeIdea } from '@/lib/types';
 import { ownBreakouts, predict, typicalViews } from '@/lib/viral';
 
@@ -15,6 +16,16 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const NAMES = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', linkedin: 'LinkedIn', facebook: 'Facebook' } as const;
+
+// Breakout searches cost 200 YouTube units per channel, so each channel's are kept for the day
+async function nicheForToday<T>(channelId: string, fetcher: () => Promise<T[]>): Promise<T[]> {
+  const key = `niche/${new Date().toISOString().slice(0, 10)}/${channelId}.json`;
+  const saved = await readJSON<T[]>(key).catch(() => null);
+  if (saved) return saved;
+  const fresh = await fetcher().catch(() => [] as T[]);
+  if (fresh.length) await saveJSON(key, fresh).catch(() => {});
+  return fresh;
+}
 
 export async function POST(req: NextRequest) {
   const { query } = await req.json().catch(() => ({ query: '' }));
@@ -99,7 +110,7 @@ export async function POST(req: NextRequest) {
         const [news, threads, niche, sweep] = await Promise.all([
           fetchNews(profile.searchTerms).catch(() => []),
           fetchReddit(profile.searchTerms).catch(() => []),
-          fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) }).catch(() => []),
+          nicheForToday(channelId, () => fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) })),
           Promise.all(sweepTerms.flatMap(t => [
             googleNews(`${t} when:7d`, 8).catch(() => []),
             googleNews(`${t} site:reddit.com when:7d`, 6).catch(() => []),
@@ -165,7 +176,22 @@ export async function POST(req: NextRequest) {
               for (const i of ideas) if (i.ownHit) ownUse.set(i.ownHit, (ownUse.get(i.ownHit) || 0) + 1);
 
               send({ type: 'log', text: 'Checking what people are reading and talking about this week' });
-              const buzz = await Promise.all(ideas.map(i => topicBuzz(i.topic).catch(() => [])));
+              let buzz = await Promise.all(ideas.map(i => topicBuzz(i.topic).catch(() => [])));
+
+              // Evidence only counts when it's about THIS idea, not just its broad subject
+              // ("Why I left medicine" isn't backed by a novel reaching the NYT bestseller list).
+              send({ type: 'log', text: 'Checking each piece of evidence actually supports its idea' });
+              const verdict = await askJSON(SYSTEM, evidencePrompt(ideas, buzz, sources), validateEvidence, 0.1).catch(() => null);
+              if (verdict) {
+                ideas.forEach((idea, n) => {
+                  const ok = new Set(verdict[n + 1] || []);
+                  idea.sources = idea.sources.filter(id => ok.has(`${n + 1}.${id}`));
+                  buzz[n] = buzz[n].filter((_, k) => ok.has(`${n + 1}.b${k}`));
+                });
+                buzz = [...buzz];
+                usage.clear();
+                for (const i of ideas) for (const id of i.sources) usage.set(id, (usage.get(id) || 0) + 1);
+              }
 
               // Threads and stories found for the ideas also go in the sidebar, so it shows what people are discussing
               const seen = new Set(sources.map(s => s.url));
