@@ -81,6 +81,8 @@ function Why({ why, ids, sources }: { why: string; ids: string[]; sources: Sourc
 
 // ── Viral potential ───────────────────────────────────────────────────────────
 
+const compactViews = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+
 function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; pattern: string }) {
   return (
     <div className="viral" data-level={v.label.toLowerCase()}>
@@ -91,6 +93,12 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
       <div className="viral-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.score} aria-label="Viral potential">
         <span style={{ width: `${v.score}%` }} />
       </div>
+      {v.predicted && (
+        <p className="viral-predicted">
+          Predicted <b>{compactViews(v.predicted.low)}–{compactViews(v.predicted.high)}</b> views
+          <span> (your typical: {compactViews(v.predicted.typical)}, {v.predicted.lift}× lift)</span>
+        </p>
+      )}
       <p className="viral-evidence">{v.evidence}</p>
       {pattern && <p className="viral-pattern"><span className="label">Pattern borrowed</span>{pattern}</p>}
     </div>
@@ -274,7 +282,7 @@ export function Desk({
 
       <aside className="side">
         <h2>Breakouts in your niche</h2>
-        <p className="side-note">Videos from the last 30 days that got far more views than their channel has subscribers.</p>
+        <p className="side-note">Long-form videos from the last 30 days that got far more views than their channel has subscribers.</p>
         {!sourcesReady ? <p className="empty">Searching</p> : trending.length ? (
           <ol>{trending.map(s => (
             <li key={s.id}>

@@ -6,7 +6,7 @@ import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
 import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep } from '@/lib/prompts';
 import { PLATFORM_IDS, type Source, type StreamEvent, type YouTubeIdea } from '@/lib/types';
-import { ownBreakouts, scoreIdea } from '@/lib/viral';
+import { ownBreakouts, predict, typicalViews } from '@/lib/viral';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -101,10 +101,25 @@ export async function POST(req: NextRequest) {
           try {
             let items = await askJSON(SYSTEM, platformPrompt(platform, context), validatorFor(platform, known));
             if (platform === 'youtube') {
-              const ownCount = ownBreakouts(videos).slice(0, 4).length;
-              items = (items as YouTubeIdea[])
-                .map(idea => ({ ...idea, viral: scoreIdea(idea.sources, sources, !!idea.ownHit && Number(idea.ownHit.slice(1)) <= ownCount) }))
-                .sort((a, b) => b.viral!.score - a.viral!.score);
+              const ideas = items as YouTubeIdea[];
+              const own = ownBreakouts(videos).slice(0, 4);
+              const typical = typicalViews(videos);
+              // How many ideas lean on each piece of evidence, so shared evidence is split
+              const usage = new Map<string, number>();
+              for (const i of ideas) for (const id of i.sources) usage.set(id, (usage.get(id) || 0) + 1);
+              const ownUse = new Map<string, number>();
+              for (const i of ideas) if (i.ownHit) ownUse.set(i.ownHit, (ownUse.get(i.ownHit) || 0) + 1);
+
+              items = ideas
+                .map(idea => {
+                  const hit = idea.ownHit ? own[Number(idea.ownHit.slice(1)) - 1] : undefined;
+                  const viral = predict(
+                    { sources: idea.sources, ownMultiple: hit?.multiple ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
+                    sources, usage, typical, channel.subscribers,
+                  );
+                  return { ...idea, ownHit: hit ? idea.ownHit : '', viral };
+                })
+                .sort((a, b) => b.viral.score - a.viral.score);
             }
             send({ type: 'platform', platform, items });
             send({ type: 'log', text: `${NAMES[platform]} drafts ready` });

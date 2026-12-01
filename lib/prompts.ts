@@ -149,7 +149,8 @@ const BRIEFS: Record<PlatformId, string> = {
 - "title": indistinguishable from the channel's own titles: same pattern, length, capitalisation and language mix.
 - "thumbnailText": the 2 to 4 words printed on the thumbnail. Different from the title.
 - "concept": 3 to 4 sentences. What the first 15 seconds say, what's shown, and the moment people will remember.
-- At least 3 of the 5 ideas must borrow the pattern of one or more breakout videos (put their Y ids in "sources") if any are listed.
+- If breakout videos are listed, borrow their patterns in at least 3 of the 5 ideas (put their Y ids in "sources"). Only cite a breakout when its pattern genuinely fits the idea, and use any one breakout for at most 2 ideas.
+- Only set "ownHit" when the idea is a clear follow-up to that specific upload, and use each one for at most 2 ideas.
 - "pattern": one plain sentence naming the pattern borrowed, e.g. "A doctor reacting to a viral health myth, with a clear verdict in the title". Empty if none.
 - "ownHit": the O id of this channel's own breakout that the idea builds on, or "" if none.
 Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","why":"","sources":[]}]}`,

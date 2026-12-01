@@ -1,6 +1,18 @@
 import type { Channel, Video } from './types';
 
 const API = 'https://www.googleapis.com/youtube/v3';
+
+/** "PT1H2M3S" → 3723 */
+export function isoSeconds(iso?: string): number {
+  const m = iso?.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  const [, d, h, mi, se] = m.map(x => Number(x || 0));
+  return d * 86400 + h * 3600 + mi * 60 + se;
+}
+
+/** Shorts can be up to 3 minutes; most also say #shorts. */
+export const isShort = (title: string, seconds: number) => (seconds > 0 && seconds <= 180) || /#shorts?\b/i.test(title);
+
 const key = () => process.env.YOUTUBE_API_KEY || '';
 
 async function yt(path: string, params: Record<string, string>) {
@@ -71,9 +83,13 @@ export async function fetchChannel(channelId: string): Promise<{ channel: Channe
     .filter(Boolean);
 
   const views = new Map<string, number>();
+  const lengths = new Map<string, number>();
   if (ids.length) {
-    const st = await yt('videos', { part: 'statistics', id: ids.join(',') });
-    for (const v of st.items || []) views.set(v.id, Number(v.statistics?.viewCount || 0));
+    const st = await yt('videos', { part: 'statistics,contentDetails', id: ids.join(',') });
+    for (const v of st.items || []) {
+      views.set(v.id, Number(v.statistics?.viewCount || 0));
+      lengths.set(v.id, isoSeconds(v.contentDetails?.duration));
+    }
   }
 
   const videos: Video[] = (pl.items || []).map((i: { snippet: { title: string; publishedAt: string; resourceId: { videoId: string }; thumbnails: YtThumbs } }) => ({
@@ -82,6 +98,7 @@ export async function fetchChannel(channelId: string): Promise<{ channel: Channe
     publishedAt: i.snippet.publishedAt,
     thumbnail: bestThumb(i.snippet.thumbnails),
     views: views.get(i.snippet.resourceId.videoId) || 0,
+    seconds: lengths.get(i.snippet.resourceId.videoId) || 0,
   })).filter((v: Video) => v.id && v.title !== 'Private video' && v.title !== 'Deleted video');
 
   return {
@@ -99,7 +116,7 @@ export async function fetchChannel(channelId: string): Promise<{ channel: Channe
 
 export interface NicheVideo {
   id: string; title: string; channel: string; channelId: string; publishedAt: string;
-  views: number; subs: number; multiple: number; thumbnail: string;
+  views: number; subs: number; multiple: number; thumbnail: string; seconds: number;
 }
 
 /**
@@ -111,7 +128,7 @@ export interface NicheVideo {
 export async function fetchNicheVideos(terms: string[], excludeChannelId: string, limit = 8): Promise<NicheVideo[]> {
   const after = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   type Hit = { id: { videoId: string }; snippet: { title: string; channelTitle: string; channelId: string; publishedAt: string; thumbnails: YtThumbs } };
-  const found = new Map<string, Omit<NicheVideo, 'views' | 'subs' | 'multiple'>>();
+  const found = new Map<string, Omit<NicheVideo, 'views' | 'subs' | 'multiple' | 'seconds'>>();
 
   await Promise.all(terms.slice(0, 2).map(async q => {
     const d = await yt('search', {
@@ -135,10 +152,12 @@ export async function fetchNicheVideos(terms: string[], excludeChannelId: string
   const ids = [...found.keys()].slice(0, 50);
   const channelIds = [...new Set(ids.map(id => found.get(id)!.channelId))].slice(0, 50);
   const [st, ch] = await Promise.all([
-    yt('videos', { part: 'statistics', id: ids.join(',') }).catch(() => ({ items: [] })),
+    yt('videos', { part: 'statistics,contentDetails', id: ids.join(',') }).catch(() => ({ items: [] })),
     yt('channels', { part: 'statistics', id: channelIds.join(',') }).catch(() => ({ items: [] })),
   ]);
-  const views = new Map<string, number>((st.items || []).map((v: { id: string; statistics?: { viewCount?: string } }) => [v.id, Number(v.statistics?.viewCount || 0)]));
+  type VidStat = { id: string; statistics?: { viewCount?: string }; contentDetails?: { duration?: string } };
+  const views = new Map<string, number>((st.items || []).map((v: VidStat) => [v.id, Number(v.statistics?.viewCount || 0)]));
+  const lengths = new Map<string, number>((st.items || []).map((v: VidStat) => [v.id, isoSeconds(v.contentDetails?.duration)]));
   const subs = new Map<string, number>((ch.items || []).map((c: { id: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean } }) =>
     [c.id, c.statistics?.hiddenSubscriberCount ? 0 : Number(c.statistics?.subscriberCount || 0)]));
 
@@ -147,10 +166,11 @@ export async function fetchNicheVideos(terms: string[], excludeChannelId: string
       const v = found.get(id)!;
       const n = views.get(id) || 0;
       const s = subs.get(v.channelId) || 0;
-      // Floor at 1,000 subscribers so brand-new tiny channels don't produce absurd multiples
-      return { ...v, views: n, subs: s, multiple: s ? n / Math.max(s, 1_000) : 0 };
+      // Floor at 10,000 subscribers so tiny channels don't produce absurd multiples
+      return { ...v, views: n, subs: s, multiple: s ? n / Math.max(s, 10_000) : 0, seconds: lengths.get(id) || 0 };
     })
-    .filter(v => v.views >= 10_000 && v.multiple >= 1.5)
+    // Long-form only: Shorts spread through a different feed and don't predict long-form performance
+    .filter(v => !isShort(v.title, v.seconds) && v.views >= 10_000 && v.multiple >= 1.5)
     .sort((a, b) => b.multiple - a.multiple)
     .slice(0, limit);
 }

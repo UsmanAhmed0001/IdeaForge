@@ -592,6 +592,9 @@ button { font: inherit; color: inherit; }
 .viral[data-level='low'] .viral-bar span { background: #9aa0a8; }
 .viral[data-level='high'] .viral-label { color: #0f8a45; }
 @media (prefers-color-scheme: dark) { .viral[data-level='high'] .viral-label { color: #3ddc84; } }
+.viral-predicted { font-size: 15px; margin-bottom: 4px; }
+.viral-predicted b { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+.viral-predicted span { color: var(--graphite); font-size: 13px; }
 .viral-evidence { font-size: 14px; }
 .viral-pattern { font-size: 14px; margin-top: 8px; }
 .side-note { font-size: 13px; color: rgba(0, 0, 0, 0.62); margin: -6px 0 10px; }

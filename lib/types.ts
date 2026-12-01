@@ -14,6 +14,8 @@ export interface Channel {
 }
 
 export interface Video {
+  /** Length in seconds (0 if unknown). Videos of 3 minutes or less are treated as Shorts. */
+  seconds: number;
   id: string;
   title: string;
   publishedAt: string;
@@ -58,6 +60,8 @@ export interface ViralScore {
   score: number;
   label: 'High' | 'Medium' | 'Low';
   evidence: string;
+  /** Predicted first-month views: typical × lift, with a low–high range */
+  predicted?: { low: number; high: number; typical: number; lift: number };
 }
 
 export interface YouTubeIdea extends Cited {
