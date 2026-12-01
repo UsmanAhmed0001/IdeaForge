@@ -60,7 +60,7 @@ interface Cited {
 
 /** One piece of real evidence behind a prediction, shown to the creator with a link. */
 export interface Basis {
-  kind: 'own' | 'breakout' | 'news' | 'reddit';
+  kind: 'own' | 'breakout' | 'news' | 'reddit' | 'searches' | 'hn';
   title: string;
   url: string;
   thumbnail?: string;
@@ -89,6 +89,8 @@ export interface YouTubeIdea extends Cited {
   pattern: string;
   /** Id (O1..) of the creator's own best performer this builds on, if any */
   ownHit: string;
+  /** 1 to 4 word English search phrase for the topic, used to measure buzz */
+  topic: string;
   viral?: ViralScore;
 }
 

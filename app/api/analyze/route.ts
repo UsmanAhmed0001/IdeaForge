@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos } from '@/lib/youtube';
+import { topicBuzz } from '@/lib/buzz';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
@@ -110,12 +111,15 @@ export async function POST(req: NextRequest) {
               const ownUse = new Map<string, number>();
               for (const i of ideas) if (i.ownHit) ownUse.set(i.ownHit, (ownUse.get(i.ownHit) || 0) + 1);
 
+              send({ type: 'log', text: 'Checking what people are reading and talking about this week' });
+              const buzz = await Promise.all(ideas.map(i => topicBuzz(i.topic).catch(() => [])));
+
               items = ideas
-                .map(idea => {
+                .map((idea, n) => {
                   const hit = idea.ownHit ? own[Number(idea.ownHit.slice(1)) - 1] : undefined;
                   const viral = predict(
                     { sources: idea.sources, ownHit: hit ?? null, ownShare: ownUse.get(idea.ownHit) || 1 },
-                    sources, usage, typical,
+                    sources, usage, typical, buzz[n],
                   );
                   return { ...idea, ownHit: hit ? idea.ownHit : '', viral };
                 })

@@ -84,11 +84,13 @@ function Why({ why, ids, sources }: { why: string; ids: string[]; sources: Sourc
 const compactViews = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; pattern: string }) {
-  const kindLabel = { own: 'Your hit', breakout: 'Breakout', news: 'News', reddit: 'Reddit' } as const;
+  const kindLabel = { own: 'Your hit', breakout: 'Breakout', news: 'News', reddit: 'Reddit', searches: 'Rising interest', hn: 'Hacker News' } as const;
+  const icon = { news: 'N', reddit: 'R', searches: 'W', hn: 'HN', own: '', breakout: '' } as const;
+  const level = { High: 'Breakout potential', Medium: 'Good bet', Low: 'Steady pick' } as const;
   return (
     <div className="viral" data-level={v.label.toLowerCase()}>
       <div className="viral-top">
-        <span className="viral-label">{v.label} viral potential</span>
+        <span className="viral-label">{level[v.label]}</span>
         <span className="viral-score">{v.score}<small>/100</small></span>
       </div>
       <div className="viral-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.score} aria-label="Viral potential">
@@ -115,7 +117,7 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
                 <a href={b.url} target="_blank" rel="noopener noreferrer" className="basis" data-kind={b.kind}>
                   {b.thumbnail
                     ? <img src={b.thumbnail} alt="" loading="lazy" />
-                    : <span className="basis-icon" aria-hidden="true">{b.kind === 'reddit' ? 'R' : 'N'}</span>}
+                    : <span className="basis-icon" aria-hidden="true">{icon[b.kind]}</span>}
                   <span className="basis-text">
                     <span className="basis-kind">{kindLabel[b.kind]}</span>
                     <strong>{b.stat}</strong>
@@ -129,20 +131,20 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
         </div>
       )}
       {pattern && <p className="viral-pattern"><span className="label">The pattern we borrowed</span>{pattern}</p>}
-      <p className="viral-note">An estimate from how similar videos performed in the last 30 days, not a guarantee. Packaging and the first 30 seconds still decide it.</p>
+      <p className="viral-note">An estimate from how similar videos did in the last 30 days and what people are reading and discussing this week. Not a guarantee: Packaging and the first 30 seconds still decide it.</p>
     </div>
   );
 }
 
 // ── One row per idea, per platform ────────────────────────────────────────────
 
-function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrl }: {
-  idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string; presenterUrl: string;
+function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls }: {
+  idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string; presenterUrls: string[];
 }) {
   const [thumb, setThumb] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [error, setError] = useState('');
-  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, channelFormat, ...(presenterUrl ? { presenterUrl } : {}) };
+  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
 
   // Show a thumbnail that was already made for this idea (no generation, no cost)
   useEffect(() => {
@@ -152,7 +154,7 @@ function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrl }: 
       .then(r => r.json()).then(d => { if (live && d.url) setThumb(d.url); }).catch(() => {});
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idea.title, idea.thumbnailText, presenterUrl]);
+  }, [idea.title, idea.thumbnailText, presenterUrls.join(' ')]);
 
   const generate = async () => {
     setState('busy'); setError('');
@@ -257,13 +259,13 @@ function FacebookRow({ idea, who, sources }: { idea: FacebookIdea; who: Who; sou
 // ── The desk ──────────────────────────────────────────────────────────────────
 
 export function Desk({
-  who, channelId, channelFormat, presenterRef, platforms, failed, sources, sourcesReady, active, setActive,
+  who, channelId, channelFormat, presenterRefs, platforms, failed, sources, sourcesReady, active, setActive,
 }: {
   who: Who;
   channelId: string;
   channelFormat: string;
-  /** The channel's own best-performing thumbnail, which usually shows its presenter */
-  presenterRef: string;
+  /** A few of the channel's recent thumbnails; the person in most of them is the presenter */
+  presenterRefs: string[];
   platforms: Partial<PlatformIdeas>;
   failed: Partial<Record<PlatformId, string>>;
   sources: Source[];
@@ -313,18 +315,20 @@ export function Desk({
           )}
           {!failed[active] && !list && <p className="pending">Writing {PLATFORMS.find(p => p.id === active)?.name} drafts</p>}
 
-          {active === 'youtube' && presenterRef && list && (
+          {active === 'youtube' && presenterRefs.length > 0 && list && (
             <label className="presenter">
               <input type="checkbox" checked={useFace} onChange={e => toggleFace(e.target.checked)} />
-              <img src={presenterRef} alt="This channel's most-viewed thumbnail" />
+              <span className="presenter-refs" aria-hidden="true">
+                {presenterRefs.map(u => <img key={u} src={u} alt="" />)}
+              </span>
               <span>
                 <strong>Put the presenter from my thumbnails in generated ones</strong>
-                <span>We copy the person from this thumbnail into each new one, so your face stays your brand. Only tick this if it&apos;s your channel or you have the creator&apos;s permission.</span>
+                <span>We find the person who appears across these thumbnails and put them in each new one, so your face stays your brand. Only tick this if it&apos;s your channel or you have the creator&apos;s permission.</span>
               </span>
             </label>
           )}
           {active === 'youtube' && (list as YouTubeIdea[] | undefined)?.map((idea, i) =>
-            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} presenterUrl={useFace ? presenterRef : ''} />)}
+            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} presenterUrls={useFace ? presenterRefs : []} />)}
           {active === 'instagram' && (list as InstagramIdea[] | undefined)?.map((idea, i) =>
             <InstagramRow key={i} idea={idea} who={who} index={i} sources={sources} />)}
           {active === 'tiktok' && (list as TikTokIdea[] | undefined)?.map((idea, i) =>

@@ -628,7 +628,7 @@ button { font: inherit; color: inherit; }
 .basis img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; flex-shrink: 0; }
 .basis-icon {
   width: 96px; aspect-ratio: 16 / 9; flex-shrink: 0; border-radius: 5px;
-  display: grid; place-items: center; font-weight: 800; font-size: 20px;
+  display: grid; place-items: center; font-weight: 800; font-size: 20px; letter-spacing: -0.02em;
   background: var(--marker); color: #000;
 }
 .basis-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 13px; line-height: 1.35; }
@@ -656,11 +656,14 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .presenter input { width: 20px; height: 20px; flex-shrink: 0; accent-color: #000; }
-.presenter img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+.presenter-refs { display: flex; flex-shrink: 0; }
+.presenter-refs img { width: 84px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; border: 2px solid var(--surface); }
+.presenter-refs img + img { margin-left: -38px; }
 .presenter > span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--graphite); }
 .presenter strong { font-size: 15px; color: var(--ink); }
 @media (max-width: 520px) {
-  .presenter img { width: 80px; }
+  .presenter-refs img { width: 60px; }
+  .presenter-refs img + img { margin-left: -30px; }
   .basis img, .basis-icon { width: 76px; }
   .viral-sum b { font-size: 16px; }
   .viral-sum-total b { font-size: 18px; }

@@ -5,7 +5,9 @@
 //   predicted views = typical × lift
 //
 //   typical = median views of this channel's recent long-form uploads
-//   lift    = geometric mean of the evidence lifts behind the idea, × 1.15 with a news hook
+//   lift    = proof × demand
+//   proof   = geometric mean of the evidence lifts behind the idea (own hits, breakouts)
+//   demand  = product of this week's buzz lifts (Wikipedia readers, news, Reddit, Hacker News), max 1.8
 //
 // Evidence lifts:
 //   own hit   = √(that upload's views ÷ typical), max 3       (proven with this audience; follow-ups rarely match the original)
@@ -18,6 +20,7 @@
 //   score = 30 + 26 × log₂(lift), capped at 95   (lift 1 → 30, 2 → 56, 3 → 71, 5 → 90)
 
 import type { Basis, Source, Video, ViralScore } from './types';
+import type { BuzzSignal } from './buzz';
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -68,16 +71,17 @@ export function predict(
   all: Source[],
   usage: Map<string, number>,
   typical: number,
+  buzz: BuzzSignal[] = [],
 ): ViralScore {
   const used = e.sources.map(id => all.find(s => s.id === id)).filter((s): s is Source => !!s);
   const breakouts = used.filter(s => s.kind === 'youtube' && (s.multiple ?? 0) > 0);
-  const hook = used.some(s => s.kind === 'news' || s.kind === 'reddit');
+  const cited = used.filter(s => s.kind === 'news' || s.kind === 'reddit');
 
   const lifts: number[] = [];
   const reasons: string[] = [];
-
   const basis: Basis[] = [];
 
+  // ── 1. Proof that this kind of video works (own hits and breakouts) ──
   if (e.ownHit && e.ownHit.multiple > 1) {
     const { video, multiple } = e.ownHit;
     const raw = Math.min(3, Math.sqrt(multiple)); // follow-ups rarely match the original hit
@@ -114,47 +118,56 @@ export function predict(
       : `borrows a pattern shared by ${breakouts.length} breakouts averaging ${x(m)}× their channel's subscribers`);
   }
 
-  let lift = lifts.length ? Math.exp(lifts.reduce((a, l) => a + Math.log(l), 0) / lifts.length) : 1;
-  if (hook) {
-    lift *= 1.15;
-    reasons.push('has a news hook this week');
-    for (const s of used.filter(s => s.kind === 'news' || s.kind === 'reddit')) {
-      basis.push({
-        kind: s.kind as 'news' | 'reddit',
-        title: s.title,
-        url: s.url,
-        stat: s.kind === 'reddit' && s.comments ? `${s.comments.toLocaleString('en-GB')} comments` : 'In the news this week',
-        meta: [s.kind === 'reddit' ? (s.subreddit ? `r/${s.subreddit}` : 'Reddit') : s.outlet, ago(s.date)].filter(Boolean).join(', '),
-      });
-    }
-  }
-  lift = Math.min(5, lift);
+  const proof = lifts.length ? Math.exp(lifts.reduce((a, l) => a + Math.log(l), 0) / lifts.length) : 1;
 
+  // ── 2. Demand right now: what people are reading and talking about this week ──
+  let demand = buzz.reduce((a, b) => a * b.lift, 1);
+  for (const b of buzz) basis.push({ kind: b.kind, title: b.title, url: b.url, stat: b.stat, meta: b.meta });
+  // Stories the idea was written from, when the buzz check didn't already cover them
+  for (const s of cited) {
+    if (buzz.some(b => b.kind === s.kind)) continue;
+    demand *= 1.06;
+    basis.push({
+      kind: s.kind as 'news' | 'reddit',
+      title: s.title,
+      url: s.url,
+      stat: s.kind === 'reddit' && s.comments ? `${s.comments.toLocaleString('en-GB')} comments` : 'In the news this week',
+      meta: [s.kind === 'reddit' ? (s.subreddit ? `r/${s.subreddit}` : 'Reddit') : s.outlet, ago(s.date)].filter(Boolean).join(', '),
+    });
+  }
+  demand = Math.min(1.8, demand);
+  if (demand > 1.01) reasons.push('people are reading and talking about this topic this week');
+
+  const lift = Math.min(5, proof * demand);
   const score = Math.round(Math.min(95, Math.max(5, 30 + 26 * Math.log2(lift))));
   const label: ViralScore['label'] = score >= 70 ? 'High' : score >= 45 ? 'Medium' : 'Low';
-
   const expected = typical * lift;
-  const headline =
-    label === 'High'
-      ? `Strong bet: videos built like this are breaking out right now. Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
-      : label === 'Medium'
-        ? breakouts.length
-          ? `Promising: similar videos are beating their channels' size. Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
-          : `Promising: a follow-up to something your audience already loved. Expect around ${compact(expected)} views.`
-        : basis.length
-          ? `Solid pick with some upside. Expect around ${compact(expected)} views, close to your usual.`
-          : `A fresh angle with no track record yet. Expect around your usual ${compact(typical)} views, and it could surprise you.`;
+
+  // ── 3. Lead with the strongest piece of evidence ──
+  const searches = buzz.find(b => b.kind === 'searches' && b.lift > 1.1);
+  const talk = buzz.filter(b => b.kind === 'news' || b.kind === 'reddit').map(b => b.stat.replace(/ this week$/, ''));
+  const lead =
+    breakouts.length && proof >= 1.4 ? 'Videos built like this are beating their channels\' size right now.'
+    : e.ownHit && proof >= 1.4 ? 'A follow-up to something your audience already loved.'
+    : searches ? `Interest is climbing: ${searches.stat.replace(' readers', ' people read about it')}.`
+    : talk.length ? `People are talking about this: ${talk.join(' and ')} this week.`
+    : basis.length ? 'There\'s some evidence behind this one.'
+    : 'A fresh angle with no track record yet, so it could surprise you.';
+  const expect = lift >= 1.15
+    ? `Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
+    : `Expect around your usual ${compact(typical)} views.`;
+  const headline = `${lead} ${expect}`;
 
   const evidence = reasons.length
     ? reasons.join(', ').replace(/^./, c => c.toUpperCase()) + '.'
-    : 'No breakout or past hit backs this angle, so expect about your usual views.';
+    : 'No breakout, past hit or buzz backs this angle yet, so expect about your usual views.';
 
   return {
     score,
     label,
     headline,
     evidence,
-    basis,
+    basis: basis.slice(0, 6),
     predicted: typical
       ? {
           expected: Math.round(expected),

@@ -153,7 +153,8 @@ const BRIEFS: Record<PlatformId, string> = {
 - Only set "ownHit" when the idea is a clear follow-up to that specific upload, and use each one for at most 2 ideas.
 - "pattern": one plain sentence naming the pattern borrowed, e.g. "A doctor reacting to a viral health myth, with a clear verdict in the title". Empty if none.
 - "ownHit": the O id of this channel's own breakout that the idea builds on, or "" if none.
-Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","why":"","sources":[]}]}`,
+- "topic": the subject in 1 to 4 plain English words, as people would type it into a search box, e.g. "persistent hiccups" or "lamborghini". No channel names, no formats like "challenge" or "vlog".
+Return {"items":[{"title":"","thumbnailText":"","concept":"","pattern":"","ownHit":"","topic":"","why":"","sources":[]}]}`,
 
   instagram: `Write 5 Instagram Reels.
 - "hook": the first line spoken or shown, under 12 words.
@@ -213,6 +214,7 @@ export function validatorFor(platform: PlatformId, known: Set<string>): (raw: un
         concept: tidy(str(o.concept, 900)),
         pattern: tidy(str(o.pattern, 240)),
         ownHit: /^O[1-4]$/i.test(str(o.ownHit, 4)) ? str(o.ownHit, 4).toUpperCase() : '',
+        topic: str(o.topic, 60).replace(/["#]/g, ''),
         ...cite(o, known),
       })).filter(i => i.title && i.concept));
 
