@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos } from '@/lib/youtube';
-import { topicBuzz, rankTopics } from '@/lib/buzz';
+import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit } from '@/lib/cache';
@@ -64,13 +64,19 @@ export async function POST(req: NextRequest) {
         send({ type: 'log', text: `Searching this week for: ${profile.searchTerms.join(', ')}` });
 
         // 3. Sources
+        const recent = videos.filter(v => Date.now() - new Date(v.publishedAt).getTime() < 30 * 86_400_000).map(v => v.title.toLowerCase());
+        const coveredRecently = (topic: string) => {
+          const core = coreWords(topic);
+          return core.length > 0 && recent.some(t => core.every(w => t.includes(w)));
+        };
         send({ type: 'log', text: 'Measuring what people in this niche are talking about this week' });
         const [news, threads, niche, trends] = await Promise.all([
           fetchNews(profile.searchTerms).catch(() => []),
           fetchReddit(profile.searchTerms).catch(() => []),
           fetchNicheVideos(profile.searchTerms, channelId, { name: channel.name, titles: videos.map(v => v.title) }).catch(() => []),
           // Every candidate subject is measured across news, Reddit, Wikipedia and Hacker News, then ranked
-          rankTopics([...(profile.candidates || []), ...profile.topics]).catch(() => []),
+          // Subjects the channel covered in the last 30 days are skipped: their buzz is partly the channel's own video
+          rankTopics([...(profile.candidates || []), ...profile.topics].filter(t => !coveredRecently(t))).catch(() => []),
         ]);
         send({ type: 'trends', trends });
         if (trends[0]) send({ type: 'log', text: `Hottest this week: ${trends.slice(0, 3).map(t => t.topic).join(', ')}` });
