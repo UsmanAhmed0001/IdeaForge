@@ -67,7 +67,18 @@ export async function POST(req: NextRequest) {
         // 3. Sources
         const recent = videos.filter(v => Date.now() - new Date(v.publishedAt).getTime() < 30 * 86_400_000).map(v => v.title.toLowerCase());
         // One plain everyday word ("house", "trees", "well") matches thousands of unrelated stories
-        const specific = (t: string) => /\s/.test(t.trim()) || /[A-Z]/.test(t) || t.trim().length >= 7;
+        // and category words ("projects", "challenges") describe a format, not something people talk about
+        const FORMAT = /\b(projects?|challenges?|ideas?|tips|stunts?|videos?|content|experiments?|activities|giveaways?|contests?|plans?)\b/i;
+        const squashName = channel.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 12);
+        const specific = (raw: string) => {
+          const t = raw.trim();
+          if (FORMAT.test(t)) return false;
+          // The channel's own name is buzz the channel created, not a subject to make a video about
+          if (squashName && t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').includes(squashName)) return false;
+          if (/\s/.test(t)) return true;
+          // One word: a long word, an acronym, or a name with a number or inner capital (GLP-1, iPhone, NASA)
+          return t.length >= 7 || /\d|[a-z][A-Z]|^[A-Z]{2,}/.test(t);
+        };
         const coveredRecently = (topic: string) => {
           const core = coreWords(topic);
           return core.length > 0 && recent.some(t => core.every(w => t.includes(w)));
