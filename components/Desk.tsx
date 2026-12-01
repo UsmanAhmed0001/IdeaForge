@@ -84,8 +84,8 @@ function Why({ why, ids, sources }: { why: string; ids: string[]; sources: Sourc
 const compactViews = (n: number) => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; pattern: string }) {
-  const kindLabel = { own: 'Your hit', breakout: 'Breakout', news: 'News', reddit: 'Reddit', searches: 'Rising interest', hn: 'Hacker News' } as const;
-  const icon = { news: 'N', reddit: 'R', searches: 'W', hn: 'HN', own: '', breakout: '' } as const;
+  const kindLabel = { own: 'Your hit', breakout: 'Breakout', news: 'News', reddit: 'Reddit', searches: 'Rising interest', hn: 'Hacker News', bluesky: 'Bluesky', google: 'Google Trends' } as const;
+  const icon = { news: 'N', reddit: 'R', searches: 'W', hn: 'HN', bluesky: 'B', google: 'G', own: '', breakout: '' } as const;
   const level = { High: 'Breakout potential', Medium: 'Good bet', Low: 'Steady pick' } as const;
   return (
     <div className="viral" data-level={v.label.toLowerCase()}>
@@ -103,8 +103,8 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
           <div><b>{compactViews(v.predicted.typical)}</b><span>your usual views</span></div>
           <i aria-hidden="true">×</i>
           <div><b>{v.predicted.lift}</b><span>lift from the evidence</span></div>
-          <i aria-hidden="true">=</i>
-          <div className="viral-sum-total"><b>~{compactViews(v.predicted.expected)}</b><span>range {compactViews(v.predicted.low)}–{compactViews(v.predicted.high)}</span></div>
+          <i aria-hidden="true">→</i>
+          <div className="viral-sum-total"><b>{compactViews(v.predicted.low)}–{compactViews(v.predicted.high)}</b><span>{v.predicted.confidence ? `${v.predicted.confidence.toLowerCase()} confidence, ${v.predicted.signals} independent signal${v.predicted.signals === 1 ? '' : 's'}` : 'likely range'}</span></div>
         </div>
       )}
 
@@ -131,20 +131,20 @@ function ViralMeter({ v, pattern }: { v: NonNullable<YouTubeIdea['viral']>; patt
         </div>
       )}
       {pattern && <p className="viral-pattern"><span className="label">The pattern we borrowed</span>{pattern}</p>}
-      <p className="viral-note">An estimate from how similar videos did in the last 30 days and what people are reading and discussing this week. Not a guarantee: Packaging and the first 30 seconds still decide it.</p>
+      <p className="viral-note">A range, not a promise. It's based on how similar videos did in the last 30 days and what people are discussing this week. Confidence rises only when several independent sources agree. Your thumbnail, title and first 30 seconds still decide it.</p>
     </div>
   );
 }
 
 // ── One row per idea, per platform ────────────────────────────────────────────
 
-function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls }: {
-  idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string; presenterUrls: string[];
+function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls, channelId }: {
+  idea: YouTubeIdea; who: Who; index: number; sources: Source[]; channelFormat: string; presenterUrls: string[]; channelId: string;
 }) {
   const [thumb, setThumb] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [error, setError] = useState('');
-  const body = { title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, visual: idea.visual || '', channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
+  const body = { channelId, title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, visual: idea.visual || '', channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
 
   // Show a thumbnail that was already made for this idea (no generation, no cost)
   useEffect(() => {
@@ -325,12 +325,12 @@ export function Desk({
               </span>
               <span className="presenter-copy">
                 <strong>Put the presenter from my thumbnails in generated ones</strong>
-                <span>We find the person who appears across these thumbnails and put them in each new one, so your face stays your brand. Only tick this if it&apos;s your channel or you have the creator&apos;s permission.</span>
+                <span>We find the person who appears across these thumbnails and put them in each new one, so your face stays your brand. This channel has given permission for its presenter to be used.</span>
               </span>
             </label>
           )}
           {active === 'youtube' && (list as YouTubeIdea[] | undefined)?.map((idea, i) =>
-            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} presenterUrls={useFace ? presenterRefs : []} />)}
+            <YouTubeRow key={idea.title} idea={idea} who={who} index={i} sources={sources} channelFormat={channelFormat} presenterUrls={useFace ? presenterRefs : []} channelId={channelId} />)}
           {active === 'instagram' && (list as InstagramIdea[] | undefined)?.map((idea, i) =>
             <InstagramRow key={i} idea={idea} who={who} index={i} sources={sources} />)}
           {active === 'tiktok' && (list as TikTokIdea[] | undefined)?.map((idea, i) =>
@@ -344,7 +344,7 @@ export function Desk({
 
       <aside className="side">
         <h2>Most talked about this week</h2>
-        <p className="side-note">Subjects in your niche, ranked by news stories, Reddit threads and how many people are reading about them in the last 7 days.</p>
+        <p className="side-note">Subjects in your niche, ranked by Google trending searches, news, Reddit, Bluesky and Wikipedia readers in the last 7 days.</p>
         {trends === null ? <p className="empty" style={{ marginBottom: 24 }}>Measuring</p> : trends.length ? (
           <ol className="heat">{trends.slice(0, 6).map((t, i) => (
             <li key={t.topic}>
@@ -356,8 +356,10 @@ export function Desk({
                 </span>
                 <span className="heat-bar" aria-hidden="true"><i style={{ width: `${t.heat}%` }} /></span>
                 <span>{[
+                  t.trendingIn?.length && `trending on Google in ${t.trendingIn.slice(0, 2).join(', ')}`,
                   t.news && `${t.news >= 100 ? '100+' : t.news} stories`,
-                  t.reddit && `${t.reddit >= 50 ? '50+' : t.reddit} threads`,
+                  t.reddit && `${t.reddit >= 100 ? '100+' : t.reddit} Reddit threads`,
+                  t.bluesky && `${t.bluesky >= 100 ? '100+' : t.bluesky} Bluesky posts`,
                   t.readers && `${compactViews(t.readers)} readers${t.rising >= 1.25 ? `, up ${t.rising}×` : ''}`,
                 ].filter(Boolean).join(', ')}</span>
               </a>

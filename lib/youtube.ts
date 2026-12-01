@@ -198,3 +198,21 @@ export async function fetchNicheVideos(
     .sort((a, b) => b.multiple - a.multiple)
     .slice(0, limit);
 }
+
+/**
+ * Putting a real person's face into generated thumbnails is only allowed for channels listed in
+ * PRESENTER_CHANNELS (comma-separated channel IDs, e.g. your own channel and clients who have agreed).
+ */
+export function presenterAllowed(channelId: string): boolean {
+  const list = (process.env.PRESENTER_CHANNELS || '').split(',').map(s => s.trim()).filter(Boolean);
+  return !!channelId && list.includes(channelId);
+}
+
+/** True only if every thumbnail URL belongs to a video uploaded by this channel. Costs 1 quota unit. */
+export async function thumbsBelongTo(channelId: string, urls: string[]): Promise<boolean> {
+  const ids = urls.map(u => u.match(/\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\//)?.[1]);
+  if (!ids.length || ids.some(id => !id)) return false;
+  const d = await yt('videos', { part: 'snippet', id: ids.join(',') }).catch(() => null);
+  const items: { snippet?: { channelId?: string } }[] = d?.items || [];
+  return items.length === ids.length && items.every(v => v.snippet?.channelId === channelId);
+}

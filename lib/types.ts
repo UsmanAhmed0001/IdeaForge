@@ -84,7 +84,7 @@ export interface ViralScore {
   evidence: string;
   basis: Basis[];
   /** Predicted first-month views: typical × lift, with a low–high range */
-  predicted?: { low: number; high: number; expected: number; typical: number; lift: number };
+  predicted?: { low: number; high: number; expected: number; typical: number; lift: number; confidence?: 'High' | 'Medium' | 'Low'; signals?: number };
 }
 
 export interface YouTubeIdea extends Cited {
@@ -140,7 +140,7 @@ export interface PlatformIdeas {
 /** One line of the NDJSON stream the API sends. */
 export type StreamEvent =
   | { type: 'log'; text: string }
-  | { type: 'channel'; channel: Channel; videos: Video[] }
+  | { type: 'channel'; channel: Channel; videos: Video[]; presenterAllowed?: boolean }
   | { type: 'profile'; profile: Profile }
   | { type: 'sources'; sources: Source[] }
   | { type: 'trends'; trends: Trend[] }

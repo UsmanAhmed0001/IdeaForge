@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server';
 import { askJSON, hasAIKey } from '@/lib/ai';
-import { resolveChannelId, fetchChannel, fetchNicheVideos } from '@/lib/youtube';
+import { resolveChannelId, fetchChannel, fetchNicheVideos, presenterAllowed } from '@/lib/youtube';
 import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
 import { googleNews } from '@/lib/rss';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
-import { getCached, setCached, rateLimit } from '@/lib/cache';
+import { getCached, setCached, rateLimit, dailyBudgetLeft, rememberedChannel, rememberChannel } from '@/lib/cache';
 import { SYSTEM, contextBlock, profilePrompt, validateProfile, platformPrompt, validatorFor, relevancePrompt, validateKeep } from '@/lib/prompts';
 import { PLATFORM_IDS, type Source, type StreamEvent, type YouTubeIdea } from '@/lib/types';
 import { ownBreakouts, predict, typicalViews } from '@/lib/viral';
@@ -18,7 +18,9 @@ const NAMES = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', li
 
 export async function POST(req: NextRequest) {
   const { query } = await req.json().catch(() => ({ query: '' }));
-  const input = typeof query === 'string' ? query.trim().slice(0, 200) : '';
+  const raw = typeof query === 'string' ? query.trim() : '';
+  if (raw.length > 200) return Response.json({ error: 'That\'s too long for a channel name or link. Paste just the channel name, @handle or URL.' }, { status: 400 });
+  const input = raw;
 
   const missing = [
     ...(process.env.YOUTUBE_API_KEY ? [] : ['YOUTUBE_API_KEY']),
@@ -28,7 +30,7 @@ export async function POST(req: NextRequest) {
   if (!input) return Response.json({ error: 'Type a channel name or paste a channel link.' }, { status: 400 });
 
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  const wait = rateLimit(ip);
+  const wait = await rateLimit(ip, 'brief');
   if (wait) return Response.json({ error: `Too many requests. Try again in ${Math.ceil(wait / 60)} min.` }, { status: 429 });
 
   const encoder = new TextEncoder();
@@ -44,7 +46,8 @@ export async function POST(req: NextRequest) {
       try {
         // 1. Channel
         send({ type: 'log', text: `Looking up "${input}"` });
-        const channelId = await resolveChannelId(input);
+        const channelId = rememberedChannel(input) || await resolveChannelId(input);
+        rememberChannel(input, channelId);
 
         const cached = await getCached(channelId);
         if (cached) {
@@ -55,8 +58,14 @@ export async function POST(req: NextRequest) {
           return;
         }
 
+        if (!(await dailyBudgetLeft())) {
+          send({ type: 'error', message: 'IdeaForge has hit today\'s limit for new channels. Channels already looked at today still work. Try again tomorrow.' });
+          controller.close();
+          return;
+        }
+
         const { channel, videos } = await fetchChannel(channelId);
-        send({ type: 'channel', channel, videos });
+        send({ type: 'channel', channel, videos, presenterAllowed: presenterAllowed(channel.id) });
         send({ type: 'log', text: `Found ${channel.name}, read ${videos.length} recent uploads` });
 
         // 2. Profile

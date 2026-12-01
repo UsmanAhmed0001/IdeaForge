@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { generateThumbnail, isYouTubeThumb, loadPresenter } from '@/lib/image';
+import { presenterAllowed, thumbsBelongTo } from '@/lib/youtube';
 import { fingerprint, saveFile, storedUrl } from '@/lib/store';
 import { rateLimit } from '@/lib/cache';
 
@@ -21,7 +22,12 @@ export async function POST(req: NextRequest) {
   // The channel's own thumbnail to copy the presenter from. Only sent when the user has
   // confirmed it's their channel (or they have permission), and only from YouTube's image host.
   const asked: unknown[] = Array.isArray(body.presenterUrls) ? body.presenterUrls : typeof body.presenterUrl === 'string' ? [body.presenterUrl] : [];
-  const presenterUrls = asked.filter((u): u is string => typeof u === 'string' && isYouTubeThumb(u)).slice(0, 3);
+  const channelId = typeof body.channelId === 'string' ? body.channelId.trim().slice(0, 40) : '';
+  let presenterUrls = asked.filter((u): u is string => typeof u === 'string' && isYouTubeThumb(u)).slice(0, 3);
+  // A real person's face is only copied for allowlisted channels, from thumbnails that channel really uploaded
+  if (presenterUrls.length && !presenterAllowed(channelId)) {
+    return Response.json({ error: 'Using a presenter\'s face is only available for channels that have given permission.' }, { status: 403 });
+  }
 
   if (!title) return Response.json({ error: 'Missing the video title.' }, { status: 400 });
 
@@ -38,10 +44,11 @@ export async function POST(req: NextRequest) {
 
   // 2. Otherwise generate once, then keep it.
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  const wait = rateLimit(ip, 'image');
+  const wait = await rateLimit(ip, 'image');
   if (wait) return Response.json({ error: `Thumbnail limit reached. Try again in ${Math.ceil(wait / 60)} min.` }, { status: 429 });
 
   try {
+    if (presenterUrls.length && !(await thumbsBelongTo(channelId, presenterUrls))) presenterUrls = [];
     const presenter = (await Promise.all(presenterUrls.map(u => loadPresenter(u).catch(() => undefined))))
       .filter((p): p is { data: string; mime: string } => !!p);
     const img = await generateThumbnail({ title, thumbnailText, concept, visual, channelFormat, presenter: presenter.length ? presenter : undefined });

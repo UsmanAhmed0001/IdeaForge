@@ -21,14 +21,23 @@ function coreWords(topic: string): string[] {
   return [...new Set(topic.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !GENERIC.has(w)).map(w => w.slice(0, 6)))];
 }
 
-/** True when the text is really about the topic, not just sharing one word. */
-function mentions(text: string, topic: string): boolean {
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * True when the text is really about the topic: every core word must appear at the start of a word
+ * ("James Maynard" needs both names; "independent business" doesn't match "The Independent").
+ * Four or more core words allow one to be missing.
+ */
+export function mentions(text: string, topic: string): boolean {
   const core = coreWords(topic);
   if (!core.length) return true;
   const t = text.toLowerCase();
-  const need = core.length >= 3 ? core.length - 1 : core.length;
-  return core.filter(w => t.includes(w)).length >= need;
+  const need = core.length >= 4 ? core.length - 1 : core.length;
+  return core.filter(w => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(w)}`, 'u').test(t)).length >= need;
 }
+
+/** Multi-word subjects are searched as an exact phrase, so search engines match the whole name. */
+const phrase = (topic: string) => (/\s/.test(topic.trim()) ? `"${topic.trim()}"` : topic.trim());
 
 function onTopic<T extends { title: string }>(items: T[], topic: string): T[] {
   return items.filter(i => mentions(i.title, topic));
@@ -77,7 +86,9 @@ async function wikipedia(topic: string): Promise<BuzzSignal | null> {
   ]);
   const page = Object.values(exact?.query?.pages || {})[0] as { title?: string; missing?: string; pageid?: number } | undefined;
   const exactTitle = page && page.missing === undefined && page.pageid ? page.title : undefined;
-  const title: string | undefined = exactTitle || s?.query?.search?.[0]?.title;
+  const found: string | undefined = s?.query?.search?.[0]?.title;
+  // A search hit only counts when its title is about the subject ("The Independent" isn't "independent business")
+  const title = exactTitle || (found && mentions(found, topic) ? found : undefined);
   if (!title) return null;
 
   const end = new Date(Date.now() - 86_400_000);          // yesterday is the last complete day
@@ -114,7 +125,7 @@ async function wikipedia(topic: string): Promise<BuzzSignal | null> {
 // ── News ─────────────────────────────────────────────────────────────────────
 
 async function news(topic: string): Promise<BuzzSignal | null> {
-  const items = onTopic(await googleNews(`${topic} when:7d`, 100), topic);
+  const items = onTopic(await googleNews(`${phrase(topic)} when:7d`, 100), topic);
   if (items.length < 2) return null;
   const n = items.length;
   return {
@@ -152,7 +163,7 @@ async function redditAuth(): Promise<string | null> {
 
 /** Real Reddit search results with comment counts: the official API with keys, else Reddit's public search. */
 async function redditSearch(topic: string): Promise<{ posts: Post[]; via: string } | null> {
-  const q = `q=${encodeURIComponent(topic)}&sort=relevance&t=week&limit=100&type=link`;
+  const q = `q=${encodeURIComponent(phrase(topic))}&sort=relevance&t=week&limit=100&type=link`;
   const token = await redditAuth().catch(() => null);
   const attempts: [string, RequestInit, string][] = [
     ...(token ? [[`https://oauth.reddit.com/search?${q}`, { headers: { Authorization: `Bearer ${token}` } }, 'Reddit API'] as [string, RequestInit, string]] : []),
@@ -191,7 +202,7 @@ async function reddit(topic: string): Promise<BuzzSignal | null> {
     };
   }
   // Fallback: Reddit threads that Google News has indexed (titles only)
-  const items = onTopic(await googleNews(`${topic} site:reddit.com when:7d`, 50), topic);
+  const items = onTopic(await googleNews(`${phrase(topic)} site:reddit.com when:7d`, 50), topic);
   if (items.length < 2) return null;
   const n = items.length;
   return {
@@ -223,7 +234,7 @@ async function bskyAuth(): Promise<string | null> {
 interface BskyPost { uri: string; author: { handle: string }; record: { text?: string }; likeCount?: number; repostCount?: number; replyCount?: number }
 
 async function bluesky(topic: string): Promise<BuzzSignal | null> {
-  const q = `q=${encodeURIComponent(topic)}&since=${weekAgo().toISOString()}&limit=100&sort=top`;
+  const q = `q=${encodeURIComponent(phrase(topic))}&since=${weekAgo().toISOString()}&limit=100&sort=top`;
   const jwt = await bskyAuth().catch(() => null);
   const d = jwt
     ? await getJSON(`https://bsky.social/xrpc/app.bsky.feed.searchPosts?${q}`, { headers: { Authorization: `Bearer ${jwt}` } })
@@ -286,7 +297,7 @@ async function googleTrending(topic: string): Promise<BuzzSignal | null> {
 
 async function hackerNews(topic: string): Promise<BuzzSignal | null> {
   const since = Math.floor(Date.now() / 1000) - 7 * 86_400;
-  const d = await getJSON(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&tags=story&numericFilters=created_at_i>${since}`);
+  const d = await getJSON(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(phrase(topic))}&tags=story&numericFilters=created_at_i>${since}`);
   type Hit = { title?: string; objectID?: string };
   const hits = onTopic(((d?.hits || []) as Hit[]).map(h => ({ title: h.title || '', id: h.objectID || '' })), topic);
   if (hits.length < 3) return null;

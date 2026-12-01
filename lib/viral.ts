@@ -17,7 +17,8 @@
 // Evidence shared by k ideas only counts 1/k of its extra lift for each, so one lucky
 // video can't make every idea look like a hit.
 //
-//   range = typical × max(0.5, 0.6 × lift)  to  typical × 1.6 × lift
+//   range = expected × [0.7, 1.5] with high confidence, [0.55, 1.9] medium, [0.4, 2.5] low
+//   confidence comes from how many INDEPENDENT kinds of evidence agree, not from how big one number is
 //   score = 30 + 26 × log₂(lift), capped at 95   (lift 1 → 30, 2 → 56, 3 → 71, 5 → 90)
 
 import type { Basis, Source, Video, ViralScore } from './types';
@@ -146,8 +147,7 @@ export function predict(
   if (demand > 1.01) reasons.push('people are reading and talking about this topic this week');
 
   const lift = Math.min(5, proof * demand);
-  const score = Math.round(Math.min(95, Math.max(5, 30 + 26 * Math.log2(lift))));
-  const label: ViralScore['label'] = score >= 70 ? 'High' : score >= 45 ? 'Medium' : 'Low';
+  const rawScore = Math.min(95, Math.max(5, 30 + 26 * Math.log2(lift)));
   const expected = typical * lift;
 
   // ── 3. Lead with the strongest piece of evidence ──
@@ -166,9 +166,22 @@ export function predict(
     : talk.length ? `People are talking about this: ${talk.join(' and ')} this week.`
     : basis.length ? 'There\'s some evidence behind this one.'
     : 'A fresh angle with no track record yet, so it could surprise you.');
+  // ── 4. How sure we are: count independent kinds of evidence, not how strong one of them looks ──
+  // One similar video on another channel is a hint, not a forecast. Agreement between independent sources is what earns confidence.
+  const demandSignals = buzz.filter(b => b.lift > 1.02).length + (rank >= 1 && rank <= 3 ? 1 : 0);
+  const independent = (e.ownHit ? 1 : 0) + Math.min(2, breakouts.length) + Math.min(3, demandSignals);
+  const confidence: 'High' | 'Medium' | 'Low' = independent >= 4 && (e.ownHit || breakouts.length >= 2) ? 'High' : independent >= 2 ? 'Medium' : 'Low';
+  const [lo, hi] = { High: [0.7, 1.5], Medium: [0.55, 1.9], Low: [0.4, 2.5] }[confidence];
+  const low = Math.round(Math.max(typical * 0.4, expected * lo));
+  const high = Math.round(expected * hi);
+
+  // Thin evidence can't produce a top rating: the score is pulled towards "usual" (30) when confidence is low
+  const score = Math.round(30 + (rawScore - 30) * { High: 1, Medium: 0.85, Low: 0.6 }[confidence]);
+  const label: ViralScore['label'] = score >= 70 ? 'High' : score >= 45 ? 'Medium' : 'Low';
+
   const expect = lift >= 1.15
-    ? `Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
-    : `Expect around your usual ${compact(typical)} views.`;
+    ? `Likely ${compact(low)} to ${compact(high)} views (${confidence.toLowerCase()} confidence).`
+    : `Likely in your usual range, ${compact(low)} to ${compact(high)} views (${confidence.toLowerCase()} confidence).`;
   const headline = `${lead} ${expect}`;
 
   const evidence = reasons.length
@@ -186,8 +199,10 @@ export function predict(
           expected: Math.round(expected),
           typical: Math.round(typical),
           lift: Math.round(lift * 10) / 10,
-          low: Math.round(typical * Math.max(0.5, 0.6 * lift)),
-          high: Math.round(typical * 1.6 * lift),
+          low,
+          high,
+          confidence,
+          signals: independent,
         }
       : undefined,
   };

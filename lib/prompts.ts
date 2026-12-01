@@ -18,7 +18,12 @@ How you write:
 - Never use these words or phrases: delve, unlock, unleash, elevate, empower, game-changer, seamless, robust, cutting-edge, landscape, journey, navigate, realm, tapestry, testament, "in today's", "ever wondered", "let's dive", "here's the thing", "buckle up", "not just X but Y", "whether you're", "look no further", "the secret to".
 - No emoji at the start of a line. No exclamation marks unless the creator's own titles use them.
 - Never mention AI, algorithms you can't verify, or "content".
-- Never invent statistics, quotes, studies or events. Only use facts that appear in the sources you are given. If a source gives no number, don't make one up.`;
+- Never invent statistics, quotes, studies or events. Only use facts that appear in the sources you are given. If a source gives no number, don't make one up.
+
+Honesty about the creator (this matters more than style):
+- You don't know this creator's life. Never write a personal experience, result, purchase, habit, feeling or number as if it happened to them ("I sold my camera", "it saved me ten hours a week", "I lost 5kg"). When a draft needs one, write a placeholder in square brackets for them to fill in, e.g. "[how many hours it actually saved you]" or "[your own example]".
+- Never name a real person as a guest, collaborator, interviewee or someone the creator knows, unless that person already appears in the creator's own upload titles. Talking about a public figure's public work is fine.
+- Never turn someone else's article or story into the creator's own story.`;
 
 // ── Shared context block ──────────────────────────────────────────────────────
 
@@ -74,7 +79,8 @@ ${src}
 Rules for every idea:
 - Every idea must sit squarely inside what this channel covers and what its audience comes for. A creator who makes these videos would say "yes, that's one of mine".
 - Use a source only when it genuinely fits the channel. Never build an idea around a source just because it's on the list. An idea with no source is fine; put [] in "sources".
-- Viral means the subject people are talking about most right now. Build at least 3 of the 5 ideas on the top 5 subjects in the measured list above, and always use the #1 subject. Each idea must be about a different subject. Give each an angle this channel can own. The rest can be new angles on their best performers.
+- Viral means the subject people are talking about most right now, but only subjects that fit this channel count. Skip any measured subject this creator wouldn't plausibly cover given their uploads and format; never move them into a new kind of video they don't make (a productivity channel doesn't suddenly build games).
+- From the measured subjects that fit, build at least 3 of the 5 ideas on the top 5, including the #1 that fits. Each idea must be about a different subject: no subject in more than 2 of the 5 drafts. The rest can be new angles on their best performers.
 - Where breakout videos exist, work out WHY they broke out (the promise, the curiosity gap, the format, the stakes) and reuse that underlying pattern for this creator's own topic. Never copy a breakout's topic or title.
 - A new angle must answer a clearly different question from the existing upload. "Hiccup remedies" after "How to get rid of hiccups" is a repeat; "Why hiccups won't stop for days and when to see a doctor" is a new angle.
 - Never write source ids inside the text.

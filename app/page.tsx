@@ -62,6 +62,7 @@ export default function Home() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sources, setSources] = useState<Source[] | null>(null);
+  const [faceOK, setFaceOK] = useState(false);
   const [trends, setTrends] = useState<Trend[] | null>(null);
   const [platforms, setPlatforms] = useState<Partial<PlatformIdeas>>({});
   const [failed, setFailed] = useState<Partial<Record<PlatformId, string>>>({});
@@ -71,14 +72,14 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
 
   const resetResults = () => {
-    setChannel(null); setVideos([]); setProfile(null); setSources(null); setTrends(null);
+    setChannel(null); setVideos([]); setProfile(null); setSources(null); setTrends(null); setFaceOK(false);
     setPlatforms({}); setFailed({}); setLog([]); setActive('youtube');
   };
 
   const handle = useCallback((e: StreamEvent) => {
     switch (e.type) {
       case 'log': setLog(l => [...l, e.text]); break;
-      case 'channel': setChannel(e.channel); setVideos(e.videos); break;
+      case 'channel': setChannel(e.channel); setVideos(e.videos); setFaceOK(!!e.presenterAllowed); break;
       case 'profile': setProfile(e.profile); break;
       case 'sources': setSources(e.sources); break;
       case 'trends': setTrends(e.trends); break;
@@ -282,7 +283,7 @@ export default function Home() {
                 who={{ name: channel.name, handle: channel.handle, avatar: channel.avatar }}
                 channelId={channel.id}
                 channelFormat={profile.format}
-                presenterRefs={videos
+                presenterRefs={!faceOK ? [] : videos
                   .filter(v => !(v.seconds > 0 && v.seconds <= 180) && !/#shorts?\b/i.test(v.title))
                   .slice(0, 3)
                   .map(v => v.thumbnail)}
