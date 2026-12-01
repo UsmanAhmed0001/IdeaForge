@@ -128,9 +128,12 @@ async function reddit(topic: string): Promise<BuzzSignal | null> {
 async function hackerNews(topic: string): Promise<BuzzSignal | null> {
   const since = Math.floor(Date.now() / 1000) - 7 * 86_400;
   const d = await getJSON(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&tags=story&numericFilters=created_at_i>${since}`);
-  const n: number = d?.nbHits || 0;
+  // Algolia matches loosely (any word, anywhere in the text), so keep only stories whose title is about the topic
+  type Hit = { title?: string; objectID?: string };
+  const hits = onTopic(((d?.hits || []) as Hit[]).map(h => ({ title: h.title || '', url: h.objectID || '', outlet: 'Hacker News' })), topic);
+  const n = hits.length;
   if (n < 3) return null;
-  const top = d.hits?.[0];
+  const top = { title: hits[0].title, objectID: hits[0].url };
   return {
     kind: 'hn',
     count: n,

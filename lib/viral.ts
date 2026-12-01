@@ -7,7 +7,8 @@
 //   typical = median views of this channel's recent long-form uploads
 //   lift    = proof × demand
 //   proof   = geometric mean of the evidence lifts behind the idea (own hits, breakouts)
-//   demand  = product of this week's buzz lifts (Wikipedia readers, news, Reddit, Hacker News), max 1.8
+//   demand  = this week's buzz (Wikipedia readers, news, Reddit, Hacker News), at least 1 + 0.8 × heat/100,
+//             × 1.25 / 1.12 / 1.05 for the niche's #1 / #2 / #3 subject this week, max 2
 //
 // Evidence lifts:
 //   own hit   = √(that upload's views ÷ typical), max 3       (proven with this audience; follow-ups rarely match the original)
@@ -20,7 +21,7 @@
 //   score = 30 + 26 × log₂(lift), capped at 95   (lift 1 → 30, 2 → 56, 3 → 71, 5 → 90)
 
 import type { Basis, Source, Video, ViralScore } from './types';
-import type { BuzzSignal } from './buzz';
+import { heatOf, type BuzzSignal } from './buzz';
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -137,9 +138,11 @@ export function predict(
       meta: [s.kind === 'reddit' ? (s.subreddit ? `r/${s.subreddit}` : 'Reddit') : s.outlet, ago(s.date)].filter(Boolean).join(', '),
     });
   }
+  // How hot the subject is overall (0 to 100) sets a floor: heat 50 → at least 1.4×
+  demand = Math.max(demand, 1 + 0.8 * heatOf(buzz) / 100);
   // Being one of the most talked-about subjects in the niche this week is the core of "viral"
-  if (rank >= 1 && rank <= 3 && ranked >= 3) demand *= rank === 1 ? 1.2 : 1.1;
-  demand = Math.min(1.8, demand);
+  if (rank >= 1 && rank <= 3 && ranked >= 3) demand *= [1.25, 1.12, 1.05][rank - 1];
+  demand = Math.min(2, demand);
   if (demand > 1.01) reasons.push('people are reading and talking about this topic this week');
 
   const lift = Math.min(5, proof * demand);
@@ -153,13 +156,13 @@ export function predict(
   const where = rank >= 1 && rank <= 3 && ranked >= 3
     ? `The #${rank} most talked-about subject in your niche this week${talk.length ? ` (${talk.join(', ')})` : ''}.`
     : '';
-  const lead = where ||
+  const lead = where || (
     breakouts.length && proof >= 1.4 ? 'Videos built like this are beating their channels\' size right now.'
     : e.ownHit && proof >= 1.4 ? 'A follow-up to something your audience already loved.'
     : searches ? `Interest is climbing: ${searches.stat.replace(' readers', ' people read about it')}.`
     : talk.length ? `People are talking about this: ${talk.join(' and ')} this week.`
     : basis.length ? 'There\'s some evidence behind this one.'
-    : 'A fresh angle with no track record yet, so it could surprise you.';
+    : 'A fresh angle with no track record yet, so it could surprise you.');
   const expect = lift >= 1.15
     ? `Expect around ${compact(expected)} views, ${x(lift)}× your usual.`
     : `Expect around your usual ${compact(typical)} views.`;

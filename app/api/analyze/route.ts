@@ -108,6 +108,16 @@ export async function POST(req: NextRequest) {
             let items = await askJSON(SYSTEM, platformPrompt(platform, context), validatorFor(platform, known));
             if (platform === 'youtube') {
               const ideas = items as YouTubeIdea[];
+              // A breakout can back at most 2 ideas; later citations of it are dropped
+              const breakoutUse = new Map<string, number>();
+              for (const i of ideas) {
+                i.sources = i.sources.filter(id => {
+                  if (!id.startsWith('Y')) return true;
+                  const k = (breakoutUse.get(id) || 0) + 1;
+                  breakoutUse.set(id, k);
+                  return k <= 2;
+                });
+              }
               const own = ownBreakouts(videos).slice(0, 4);
               const typical = typicalViews(videos);
               // How many ideas lean on each piece of evidence, so shared evidence is split
