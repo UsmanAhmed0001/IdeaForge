@@ -53,3 +53,23 @@ export async function readJSON<T>(pathname: string): Promise<T | null> {
 export function saveJSON(pathname: string, data: unknown) {
   return saveFile(pathname, JSON.stringify(data), 'application/json');
 }
+
+// ── Signed ideas ─────────────────────────────────────────────────────────────
+// Thumbnails cost money, so the image endpoint only accepts ideas this server wrote. Each idea is
+// signed with a server-only secret when the brief is made; a made-up title has no valid signature.
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const secret = () => process.env.THUMB_SECRET || `ideaforge:${process.env.GEMINI_API_KEY || ''}:${process.env.YOUTUBE_API_KEY || ''}`;
+const norm = (s: string) => s.trim().toLowerCase();
+
+export function signIdea(title: string, thumbnailText: string): string {
+  return createHmac('sha256', secret()).update(`${norm(title)}|${norm(thumbnailText)}`).digest('base64url').slice(0, 32);
+}
+
+export function validIdeaSig(title: string, thumbnailText: string, sig: unknown): boolean {
+  if (typeof sig !== 'string' || sig.length !== 32) return false;
+  const a = Buffer.from(signIdea(title, thumbnailText));
+  const b = Buffer.from(sig);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

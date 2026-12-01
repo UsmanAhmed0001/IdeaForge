@@ -19,7 +19,13 @@ async function yt(path: string, params: Record<string, string>) {
   const qs = new URLSearchParams({ ...params, key: key() });
   const res = await fetch(`${API}/${path}?${qs}`, { signal: AbortSignal.timeout(10_000) });
   const data = await res.json();
-  if (data.error) throw new Error(`YouTube: ${data.error.message}`);
+  if (data.error) {
+    console.error('[youtube]', path, data.error.message);
+    const reason = String(data.error.errors?.[0]?.reason || data.error.message || '');
+    if (/quota/i.test(reason)) throw new Error('IdeaForge has used up today\'s YouTube allowance. Channels already looked at today still work, and new ones will work again after midnight Pacific time (8am UK).');
+    if (/key/i.test(reason)) throw new Error('IdeaForge can\'t reach YouTube right now. Try again shortly.');
+    throw new Error('YouTube didn\'t answer properly. Try again in a minute.');
+  }
   return data;
 }
 

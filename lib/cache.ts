@@ -6,7 +6,7 @@ import type { StreamEvent } from './types';
 import { readJSON, saveJSON } from './store';
 
 // Bump this whenever prompts, scoring or the brief's shape change, so old briefs aren't served
-const BRIEF_VERSION = 'v17';
+const BRIEF_VERSION = 'v18';
 const today = () => new Date().toISOString().slice(0, 10);
 const briefPath = (channelId: string) => `briefs/${BRIEF_VERSION}/${channelId}/${today()}.json`;
 
@@ -102,4 +102,11 @@ export const rememberedChannel = (q: string) => resolved.get(q.toLowerCase());
 export function rememberChannel(q: string, id: string) {
   if (resolved.size > 2_000) resolved.delete(resolved.keys().next().value as string);
   resolved.set(q.toLowerCase(), id);
+}
+
+/** A ceiling on new thumbnails per day across everyone (each one is a paid image). Set MAX_DAILY_IMAGES to change it. */
+export async function dailyImagesLeft(): Promise<boolean> {
+  const max = Number(process.env.MAX_DAILY_IMAGES) || 40;
+  const n = await bump(`budget:images:${today()}`, 26 * 3600);
+  return n <= max;
 }

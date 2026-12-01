@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { generateThumbnail, isYouTubeThumb, loadPresenter } from '@/lib/image';
 import { presenterAllowed, thumbsBelongTo } from '@/lib/youtube';
-import { fingerprint, saveFile, storedUrl } from '@/lib/store';
-import { rateLimit } from '@/lib/cache';
+import { fingerprint, saveFile, storedUrl, validIdeaSig } from '@/lib/store';
+import { rateLimit, dailyImagesLeft } from '@/lib/cache';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,7 +42,13 @@ export async function POST(req: NextRequest) {
   }
   if (peek) return Response.json({ url: null });
 
-  // 2. Otherwise generate once, then keep it.
+  // 2. Otherwise generate once, then keep it. Only for ideas this server wrote, within the limits.
+  if (!validIdeaSig(title, thumbnailText, body.sig)) {
+    return Response.json({ error: 'Thumbnails can only be made for ideas from a brief. Run the channel again.' }, { status: 403 });
+  }
+  if (!(await dailyImagesLeft())) {
+    return Response.json({ error: 'IdeaForge has made today\'s quota of thumbnails. Try again tomorrow.' }, { status: 429 });
+  }
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   const wait = await rateLimit(ip, 'image');
   if (wait) return Response.json({ error: `Thumbnail limit reached. Try again in ${Math.ceil(wait / 60)} min.` }, { status: 429 });

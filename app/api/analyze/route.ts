@@ -3,7 +3,7 @@ import { askJSON, hasAIKey } from '@/lib/ai';
 import { resolveChannelId, fetchChannel, fetchNicheVideos, presenterAllowed } from '@/lib/youtube';
 import { topicBuzz, rankTopics, coreWords } from '@/lib/buzz';
 import { googleNews } from '@/lib/rss';
-import { readJSON, saveJSON } from '@/lib/store';
+import { readJSON, saveJSON, signIdea } from '@/lib/store';
 import { fetchNews } from '@/lib/news';
 import { fetchReddit } from '@/lib/reddit';
 import { getCached, setCached, rateLimit, dailyBudgetLeft, rememberedChannel, rememberChannel } from '@/lib/cache';
@@ -200,7 +200,8 @@ export async function POST(req: NextRequest) {
               let nn = top('N');
               const startR = r, startN = nn;
               const extra: Source[] = [];
-              for (const list of buzz) for (const b of list) for (const it of b.items || []) {
+              // Only each signal's lead item was checked against its idea, so only that one goes in the sidebar
+              for (const list of buzz) for (const b of list) for (const it of (b.items || []).slice(0, 1)) {
                 if (seen.has(it.url) || (b.kind !== 'reddit' && b.kind !== 'news')) continue;
                 seen.add(it.url);
                 const reddit = b.kind === 'reddit';
@@ -229,7 +230,7 @@ export async function POST(req: NextRequest) {
                     sources, usage, typical, buzz[n],
                     trends.findIndex(t => t.topic.toLowerCase() === idea.topic.toLowerCase()) + 1, trends.length,
                   );
-                  return { ...idea, ownHit: hit ? idea.ownHit : '', viral };
+                  return { ...idea, ownHit: hit ? idea.ownHit : '', viral, sig: signIdea(idea.title, idea.thumbnailText) };
                 })
                 .sort((a, b) => b.viral.score - a.viral.score);
             }

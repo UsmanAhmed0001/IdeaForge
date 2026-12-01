@@ -99,6 +99,8 @@ export interface YouTubeIdea extends Cited {
   topic: string;
   /** The one image the thumbnail shows, described accurately */
   visual: string;
+  /** Server signature: proves this idea came from a brief, so it may be turned into a paid thumbnail */
+  sig?: string;
   viral?: ViralScore;
 }
 

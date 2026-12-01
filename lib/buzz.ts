@@ -405,7 +405,8 @@ export async function rankTopics(topics: string[]): Promise<Trend[]> {
     const s = await topicBuzz(topic).catch(() => []);
     if (!concrete(topic, s)) return null;
     const get = (k: BuzzKind) => s.find(x => x.kind === k);
-    const lead = get('reddit')?.items?.[0] || get('news')?.items?.[0];
+    // The trend links to live coverage of the subject rather than one article that might only share a word with it
+    const lead = { title: `This week's coverage of ${topic}`, url: `https://news.google.com/search?q=${encodeURIComponent(phrase(topic))}%20when%3A7d`, outlet: 'Google News' };
     return {
       topic,
       heat: heatOf(s),
@@ -415,8 +416,8 @@ export async function rankTopics(topics: string[]): Promise<Trend[]> {
       readers: get('searches')?.count || 0,
       rising: Math.round((get('searches')?.ratio || 1) * 10) / 10,
       trendingIn: get('google')?.where || [],
-      ...(lead ? { link: { title: lead.title, url: lead.url, outlet: lead.outlet } } : {}),
-    } satisfies Trend;
+      link: lead,
+    } as Trend;
   }));
   return measured.filter((t): t is Trend => !!t && t.heat > 0).sort((a, b) => b.heat - a.heat);
 }

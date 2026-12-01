@@ -144,7 +144,7 @@ function YouTubeRow({ idea, who, index, sources, channelFormat, presenterUrls, c
   const [thumb, setThumb] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [error, setError] = useState('');
-  const body = { channelId, title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, visual: idea.visual || '', channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
+  const body = { channelId, sig: idea.sig, title: idea.title, thumbnailText: idea.thumbnailText, concept: idea.concept, visual: idea.visual || '', channelFormat, ...(presenterUrls.length ? { presenterUrls } : {}) };
 
   // Show a thumbnail that was already made for this idea (no generation, no cost)
   useEffect(() => {
