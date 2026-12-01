@@ -74,7 +74,7 @@ ${src}
 Rules for every idea:
 - Every idea must sit squarely inside what this channel covers and what its audience comes for. A creator who makes these videos would say "yes, that's one of mine".
 - Use a source only when it genuinely fits the channel. Never build an idea around a source just because it's on the list. An idea with no source is fine; put [] in "sources".
-- Viral means the subject people are talking about most right now. Build at least 3 of the 5 ideas on the top 5 subjects in the measured list above, hottest first, each with an angle this channel can own. The rest can be new angles on their best performers.
+- Viral means the subject people are talking about most right now. Build at least 3 of the 5 ideas on the top 5 subjects in the measured list above, and always use the #1 subject. Each idea must be about a different subject. Give each an angle this channel can own. The rest can be new angles on their best performers.
 - Where breakout videos exist, work out WHY they broke out (the promise, the curiosity gap, the format, the stakes) and reuse that underlying pattern for this creator's own topic. Never copy a breakout's topic or title.
 - A new angle must answer a clearly different question from the existing upload. "Hiccup remedies" after "How to get rid of hiccups" is a repeat; "Why hiccups won't stop for days and when to see a doctor" is a new angle.
 - Never write source ids inside the text.
@@ -100,7 +100,7 @@ Return:
 {
   "topics": [4 to 6 specific subjects it covers, e.g. "dengue fever symptoms" not "health"],
   "searchTerms": [3 search phrases (2 to 4 words) built from the specific topics above, the kind of phrase a news headline or a YouTube video about that exact subject would contain, e.g. "dengue outbreak" or "heartburn medication recall", never generic phrases like "health tips" or "home remedies"],
-  "candidates": [12 subjects this audience could be talking about right now, each 1 to 4 plain English words as typed into a search box (e.g. "dengue fever", "black seed oil", "heartburn"). Cover the whole niche, including subjects the channel hasn't made yet. No formats or channel names],
+  "candidates": [14 concrete subjects this audience could be talking about right now, each 1 to 4 plain English words exactly as someone types into Google or Wikipedia. Use real named things: conditions, foods, products, people, places, films, games, events, brands (e.g. "dengue fever", "black seed oil", "Hunger Games", "Lamborghini", "Magnus Carlsen"). Never activity categories or formats such as "survival tests", "celebrity guests", "challenges", "tips", "vlogs". Cover the whole niche, including subjects the channel hasn't made yet. No channel names],
   "titleFormula": "the pattern their titles follow, with one real example from the list",
   "voice": "how they talk: tone, pacing, how they open videos, any language mix",
   "audience": "who watches, described by the problem they're trying to solve, not by country or language",

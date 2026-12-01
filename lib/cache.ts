@@ -6,7 +6,7 @@ import type { StreamEvent } from './types';
 import { readJSON, saveJSON } from './store';
 
 // Bump this whenever prompts, scoring or the brief's shape change, so old briefs aren't served
-const BRIEF_VERSION = 'v9';
+const BRIEF_VERSION = 'v10';
 const today = () => new Date().toISOString().slice(0, 10);
 const briefPath = (channelId: string) => `briefs/${BRIEF_VERSION}/${channelId}/${today()}.json`;
 
